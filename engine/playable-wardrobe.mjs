@@ -19,10 +19,12 @@ function release(group) {
 }
 
 export function attachWardrobe(model,id,base,quality,loader,read,changed) {
-  const originals=[],bodyKeys=new Map(),coveredLegs=new Set();
+  const originals=[],wardrobeBodies=[],bodyKeys=new Map(),coveredLegs=new Set();
   model.root.traverse(o=>{
-    if(!o.isSkinnedMesh) return;
+    // glTF keeps node extras on the parent group for a multi-material mesh.
+    if(o.userData.wardrobeBody===true){wardrobeBodies.push(o);o.visible=false;}
     if(o.userData.slot==='outfit'||o.userData.slot==='headwear'||o.userData.kit!=null) originals.push(o);
+    if(!o.isSkinnedMesh) return;
     for (const mat of [].concat(o.material)) {
       if (mat?.userData?.coveredSkin==='long-trousers') coveredLegs.add(mat);
     }
@@ -42,6 +44,7 @@ export function attachWardrobe(model,id,base,quality,loader,read,changed) {
   let weights=[],issue=null,nextRetry=0;
   function apply(group,key,links) {
     for(const o of originals) o.visible=key===id;
+    for(const o of wardrobeBodies) o.visible=key!==id;
     showLegs((group||model.root).userData.uncoveredLegs===true);
     if(alternative) release(alternative);
     alternative=group;displayed=key;weights=links;

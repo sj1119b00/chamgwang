@@ -4,10 +4,15 @@
   'use strict';
   const original = new URL('https://raw.githubusercontent.com/sj1119b00/chamgwang/79771b129641b4909282b3d7732e7ec33a2288ab/assets/campaign/heroes-v4/');
   const updated = new URL('https://raw.githubusercontent.com/sj1119b00/chamgwang/79771b129641b4909282b3d7732e7ec33a2288ab/assets/campaign/heroes-v5/');
+  const assassin = new URL('https://raw.githubusercontent.com/sj1119b00/chamgwang/a6edc12d678800a827f8f9d58420855af1c99bad/assets/campaign/heroes-assassin-onyx/');
   const approved = new Set(["sword"]);
-  const root = id => approved.has(id) ? updated : original;
+  function root(id,resource) {
+    if(id==='assassin' && resource!=='wardrobe')return assassin;
+    return approved.has(id) ? updated : original;
+  }
   const moduleUrl = new URL('playable-human.mjs', document.currentScript.src);
   moduleUrl.search = new URL(document.currentScript.src).search;
+  assassin.search = moduleUrl.search;
   const ids = ['sword','mage','fist','shaman','pyro','assassin','axe','archer','gunner'];
   const files = Object.fromEntries(ids.map((id,i)=>[id,String(i+1).padStart(2,'0')+'-'+id]));
   const portraits = new Map(), controls = new WeakMap();
@@ -33,7 +38,9 @@
     let img=portraits.get(id);
     if (!img) {
       img=new Image(); img.crossOrigin='anonymous'; img.decoding='async';
-      img.src=new URL('portraits/'+files[id]+'.webp',root(id)).href;
+      const base=root(id), url=new URL('portraits/'+files[id]+'.webp',base);
+      url.search=base.search;
+      img.src=url.href;
       portraits.set(id,img);
     }
     if (!img.naturalWidth) return false;

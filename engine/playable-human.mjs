@@ -1,7 +1,7 @@
 import * as T from '../frame/vendor/three/three.module.min.js';
 import {GLTFLoader} from '../frame/vendor/three/GLTFLoader.js';
 import {mergeGeometries} from '../frame/vendor/three/BufferGeometryUtils.js';
-import {attachWardrobe} from './playable-wardrobe.mjs';
+import {attachWardrobe} from './playable-wardrobe.mjs?v=2';
 
 function batchBattleSurfaces(root) {
   const groups=new Map(),users=new Map();
@@ -15,7 +15,7 @@ function batchBattleSurfaces(root) {
     const geometry=obj.geometry,attributes=Object.entries(geometry.attributes).map(([k,v])=>
       [k,v.itemSize,v.array.constructor.name,v.normalized].join(':')).sort().join(',');
     const key=[obj.parent.uuid,obj.skeleton.bones.map(b=>b.uuid).join(','),obj.bindMatrix.elements.join(','),
-      obj.matrix.elements.join(','),obj.material.uuid,obj.userData.slot,obj.userData.owner,obj.userData.kit,obj.userData.role,
+      obj.matrix.elements.join(','),obj.material.uuid,obj.userData.slot,obj.userData.owner,obj.userData.kit,obj.userData.role,obj.userData.wardrobeBody,
       /held|knuckles/i.test(obj.name),attributes,!!geometry.index].join('|');
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(obj);
@@ -250,6 +250,7 @@ export function openStudio(base,files,readOutfit=id=>id) {
     const task=slot.ticket,abort=slot.abort=new AbortController();
     const actorBase=typeof base==='function'?base(id):base;
     const url=new URL(prefix+files[id]+'.glb',actorBase);
+    url.search=new URL(actorBase,import.meta.url).search;
     (async()=>{
       const res=await fetch(url,{signal:abort.signal});
       if (!res.ok) throw Error(res.status+' '+url.pathname);
@@ -260,7 +261,8 @@ export function openStudio(base,files,readOutfit=id=>id) {
       const model=makeModel(asset);
       if(slot===menu) configurePresentation(slot,model);
       if (!live||task!==slot.ticket) {disposeModel(model);return;}
-      model.wardrobe=attachWardrobe(model,id,actorBase,slot===battle?'combat':'selection',loader,readOutfit,()=>{slot.key=null;});
+      const wardrobeBase=typeof base==='function'?base(id,'wardrobe'):base;
+      model.wardrobe=attachWardrobe(model,id,wardrobeBase,slot===battle?'combat':'selection',loader,readOutfit,()=>{slot.key=null;});
       slot.model=model;slot.scene.add(model.root);slot.abort=null;
     })().catch(err=>{
       if (task!==slot.ticket||abort.signal.aborted) return;
