@@ -114,7 +114,7 @@ const SKILL={
     seq('gs',['05','07','09']); if(mkOn()) MK.play('cutA',{yaw:dir,blend:.05}); sfx('whoosh',1.3,.8); sfx('slash',.9,1.1); trauma=Math.min(1,trauma+.15); let k=0;
     const p={x:pl.x+cs*110,y:pl.gy+sn*110,vx:cs*1250,vy:sn*1250,life:.5,d:0,kb:0,r:R*.62,hits:new Set(),
       onHit:e=>{ blow(e,d,{dir,push:340,up:500},.14); if(k<5) cutFlash(e,a0,SCR,130); if(k++<2) K3.ehit(e,{pal:SCR,pw:.9,ring:0,light:0,dir}); else K3.sparks(e.x,e.y,e.z+e.h*.5,{pal:SCR,n:5,dir,spread:.3,sp:[500,1500],up:200,life:[.12,.3]}); if(k===1) hitstop=Math.max(hitstop,.03); }};
-    V.pj.push(p); flyCres(p,a0,{R,life:.5}); }},
+    RPG.sv.fireProjectile(p); flyCres(p,a0,{R,life:.5}); }},
   // WHIRL: the path of the point of the blade - an open spiral of two turns that widens round him, crimson from first to last, its outer edge white. On the
   // fourth beat the whole band flares white-hot and swells once, and everyone inside it is thrown outward. It is eaten from its inner end outward
   sw_spin:{range:340,fn(id){ if(countIn(360)<3&&!nearest(240)&&!forced(id)) return false; const d=SK[id].dmg*A.mul(id);
@@ -177,7 +177,7 @@ const SKILL={
 function counterReady(){ const id='sw_counter'; return A.unlocked(id)&&(V.cd[id]||0)<=0; }
 // COUNTER: the blow is turned and answered at once: two rings of steel edged in gold cross round him as an X; the one who struck is hit hard and thrown
 function counter(src){ const id='sw_counter', d=SK[id].dmg*A.mul(id); V.cd[id]=A.cdOf(id); G.inv=1.1; slow(.25,.35); stamp('카운터',{x:.5,y:.36,size:.14,life:.9,c:'#ffe9a0'}); sfx('boom',1,.8);
-  const foe=src&&V.en.includes(src)&&!src.dead?src:null; if(src) face(Math.atan2(src.y-pl.gy,src.x-pl.x)); anim.seq=null;
+  const foe=src&&V.en.includes(src)&&!src.dead&&X.canTarget(src)?src:null; if(src) face(Math.atan2(src.y-pl.gy,src.x-pl.x)); anim.seq=null;
   plSeq([['gc05',.05,{tr:1,kick:[2.8,-2.6]}],['gc06',.08,{tr:1}],['gc07',.18],['gc10',.08],['gc12',.06]]);
   const a=src?Math.atan2(src.y-pl.gy,src.x-pl.x):(pl.f>0?0:Math.PI), z=BODY*.55, dir=fa(a);
   for(const [rl,cc,dl] of [[.5,false,0],[-.5,true,.04]]){
@@ -279,7 +279,7 @@ function ultZero(id){ ultStart(id);
   // FZ: the frozen frames of the click (nothing moves but the white point at the crossing). SUCK: 0..1 over the last .3s before the click,
   // while the floor's light is drawn out of every scar into the crossing
   const SHC='#ffeef0', FZ=.1, shd=o=>mk.dshade?mk.dshade(o):mk.shade({...o,c:SHC}), SUCK=()=>sat((V_now()-T1+.32)/.3);
-  const hurt=(e,d)=>dmg(e,Math.min(d,Math.max(1,e.hp*.8)),{crit:true,kb:0}), held=e=>{ e.stun=Math.max(e.stun,T1-V_now()+.4); }, nick=(e,d)=>{ hurt(e,d); e.flash=Math.min(e.flash,.35); };
+  const hurt=(e,d)=>dmg(e,Math.min(d,Math.max(1,e.hp*.8)),{crit:true,kb:0}), held=e=>{ if(!X.canTarget(e)) return; e.stun=Math.max(e.stun,T1-V_now()+.4); }, nick=(e,d)=>{ hurt(e,d); e.flash=Math.min(e.flash,.35); };
   // SCAR: the one shape of this skill. The cut is drawn once along its line in `draw` (a white-cored needle in the air that thins and burns
   // away behind its point), and under it a crack opens in the floor. With `heat` the crack keeps widening and heating for that long (until
   // the click) and then, after `lag`, cools and crumbles; without it the crack is born hot and cools at once
@@ -322,7 +322,7 @@ function ultZero(id){ ultStart(id);
     else { const ps=[]; for(let i=0;i<9;i++){ const u=i/8, p=L.pt(mix(-L.ev,L.ev,u)*dir); ps.push({x:p[0],y:p[1],z:BODY*.5+Math.sin(u*Math.PI)*120}); } K.trail(ps,{pal:ZP,w:70,dur:dur+.25,draw:dur,gain:1}); }
     GFX.light(x0,y0,L.ev*1.3,ZP.l,.6,.4,{z:160}); Cn.shake(.4); SFX.slash(1.1,.9); Cn.SND.shing(1.1,.5); SFX.whoosh(.9,.8);
     for(const e of onScreen(300)){ if(Math.abs(L.sd(e))>400) continue; const u=sat((L.al(e)/L.kf*dir+L.ev)/(2*L.ev));
-      after(dur*(1-Math.pow(1-u,1/3))+.02,()=>{ if(e.dead) return; held(e); nick(e,Dm*.05); cutFlash(e,L.a+Math.PI/2,ZP,130); after(.14,()=>{ if(!e.dead) nick(e,Dm*.05); }); }); } };
+      after(dur*(1-Math.pow(1-u,1/3))+.02,()=>{ if(e.dead||!X.canTarget(e)) return; held(e); nick(e,Dm*.05); cutFlash(e,L.a+Math.PI/2,ZP,130); after(.14,()=>{ if(!e.dead) nick(e,Dm*.05); }); }); } };
   // THE TWELVE SHADOWS (the old shadow flurry, folded in): he splits into twelve afterimages standing round the whole field; one after
   // another, faster and faster, each crosses it from edge to edge in one cut, leaves its scar in the floor and a mark on every body it
   // passed; then all twelve come back into him at once
@@ -338,7 +338,7 @@ function ultZero(id){ ultStart(id);
     cuts.push(S); scar(S,{draw:dur,heat:T1-V_now(),lag:lagOf(S),cool:1,z:BODY*.45});
     { const ps=[]; for(let i=0;i<7;i++){ const u=i/6, p=S.pt(mix(-S.lh,S.lh,u)); ps.push({x:p[0],y:p[1],z:BODY*.5+Math.sin(u*Math.PI)*60}); } K.trail(ps,{pal:ZP,w:mix(30,70,j/11)*(mk?1:1.4),dur:dur+.22,draw:dur,gain:mix(.85,1.4,j/11)}); }
     SFX.slash(1.1+j*.06,.55); if(j%2===0) Cn.SND.shing(1.15+j*.05,.3); Cn.shake(.22+j*.03); GFX.light(S.cx,S.cy,S.lh*S.kf*.8,ZP.l,.45,.25,{z:140}); hitstop=Math.max(hitstop,.012);
-    for(const e of onScreen(300)){ const al=S.al(e); if(Math.abs(S.off(e))>260||Math.abs(al)>S.lh*S.kf) continue; after(dur*sat((al/(S.lh*S.kf)+1)/2),()=>{ if(e.dead) return; held(e); nick(e,Dm*.04); mark(e,a,V_now()); K.sparks(e.x,e.y,e.h*.5,{pal:ZP,n:4,sp:[400,1300],up:300,dir:S.th,spread:.7,life:[.12,.3]}); }); } };
+    for(const e of onScreen(300)){ const al=S.al(e); if(Math.abs(S.off(e))>260||Math.abs(al)>S.lh*S.kf) continue; after(dur*sat((al/(S.lh*S.kf)+1)/2),()=>{ if(e.dead||!X.canTarget(e)) return; held(e); nick(e,Dm*.04); mark(e,a,V_now()); K.sparks(e.x,e.y,e.h*.5,{pal:ZP,n:4,sp:[400,1300],up:300,dir:S.th,spread:.7,life:[.12,.3]}); }); } };
   // the marks: the wound each crossing left on a body, not a stamp: one long slanted cut and a shorter one across it at its own angle (length,
   // slant and width differ per body), crimson with a hot thread in it. It is born as a flash that overshoots and settles, and burns hotter and
   // longer the nearer the click
@@ -538,7 +538,7 @@ function ultRain(id){ ultStart(id);
     LBW={d:'#1a1004',b:'#ffb93c',m:'#fff0cc',h:'#ffffff',l:'#86602a',s:'#fff4dc'}, CB=pc(LBW), CBW={cA:LBW.b,cB:LBW.m,cM:LBW.h,cC:'#ffffff'}, cool=[1,.86,.6], FT=.2,
     SH=GFX.st(12,'alpha',{L:0}), GL=GFX.st(8,'add',{L:0}), RG=GFX.st(2,'add',{L:0,c2:GFX.rgb('#ff7a08'),c3:GFX.rgb('#fff4d0')}), RM=GFX.st(2,'alpha',{L:0,c2:[.03,.02,.012],c3:[.12,.085,.05]}), CRK=GFX.st(13,'add',{L:0,c2:GFX.rgb('#5a1a02'),c3:GFX.rgb('#fff4d0')}), GN=GFX.st(8,'add',{L:0}), SKL=GFX.st(3,'add',{L:0}),
     sw=[], arcs=[], fly=[], bg={lit:-9,cs:0}, hs=n=>{ const s=Math.sin(n*127.1+311.7)*43758.5453; return s-Math.floor(s); },
-    fd=(ax,ay,bx,by)=>Math.hypot(ax-bx,(ay-by)/FSY), hurt=(e,d)=>dmg(e,Math.min(d,Math.max(1,e.hp*.8)),{crit:true,kb:0}), pins=[], seal=e=>{ if(!e.pin){ e.pin=now()+.001; pins.push(e); } e.stun=Math.max(e.stun,T1-now()+.3); };
+    fd=(ax,ay,bx,by)=>Math.hypot(ax-bx,(ay-by)/FSY), hurt=(e,d)=>dmg(e,Math.min(d,Math.max(1,e.hp*.8)),{crit:true,kb:0}), pins=[], seal=e=>{ if(!X.canTarget(e)) return; if(!e.pin){ e.pin=now()+.001; pins.push(e); } e.stun=Math.max(e.stun,T1-now()+.3); };
   // the height of the tower's point over the mark at ult time t (a pure function of time): it sinks without stopping, is drawn back up while the field holds its breath, and falls
   const tipZ0=t=>{ const hD=2000; if(t<2) return 900+1600*Math.pow(1-sat((t-1.3)/.7),2.5); if(t<TB) return 900; if(t<TD){ const u=sat((t-TB)/(TD-TB)); return 900+1100*u*u*(3-2*u); }
     if(t<T1){ const u=(t-TD)/(T1-TD); return hD-(hD+30)*u*u; } return -LB*.05; };
@@ -688,7 +688,7 @@ function ultRain(id){ ultStart(id);
       const d2=sat((t-TB)/(T1-TB)), cl=sat((t-TB)/.25); GFX.floor(SH,Px,Py,mix(170,600,d2*d2),mix(90,320,d2*d2),0,[0,0,0],.25+.6*d2);
       if(!BKR){ GFX.bill(GL,Px,Py,z+UB+1500,WB*mix(1.9,1.3,d),1600,0,gold,.3*cl); GFX.bill(GN,Px,Py,z+UB+1500,WB*.3,1600,0,[1,.96,.85],.32*cl); } }
     // a needle of light through everything the sky has marked
-    if(t<T1) for(const e of pins){ if(e.dead) continue; const q=t-e.pin, g=eo5(sat(q/.14)), pu=1+1.2*Math.exp(-q*9); GFX.bill(GL,e.x,e.y,e.z+190*g,8*pu,190*g,0,gold,.6); GFX.bill(GL,e.x,e.y,e.z+e.h*.5,e.h*.4*pu,e.h*.45*pu,0,gold,.08+.06*ch); GFX.floor(GL,e.x,e.y,110,null,0,gold,.08+.05*ch); }
+    if(t<T1) for(const e of pins){ if(e.dead||!X.canTarget(e)) continue; const q=t-e.pin, g=eo5(sat(q/.14)), pu=1+1.2*Math.exp(-q*9); GFX.bill(GL,e.x,e.y,e.z+190*g,8*pu,190*g,0,gold,.6); GFX.bill(GL,e.x,e.y,e.z+e.h*.5,e.h*.4*pu,e.h*.45*pu,0,gold,.08+.06*ch); GFX.floor(GL,e.x,e.y,110,null,0,gold,.08+.05*ch); }
     for(const s of sw){ const q=t-s.tl, L=s.L, m=L/560;
       if(q<-FT){ const k=sat((q+.5)/(.5-FT)); if(s.e&&!s.e.dead){ s.x=s.e.x; s.y=s.e.y; }
         GFX.floor(SH,s.x,s.y,mix(230,110,k)*m,null,0,[0,0,0],.2+.45*k); GFX.floor(GL,s.x,s.y,mix(280,130,k)*m,null,0,gold,.08+.3*k*k); }
@@ -765,7 +765,7 @@ function ultRain(id){ ultStart(id);
   after(2.65,()=>{ const L=sw.filter(s=>s.on); L.filter((s,j)=>j%2===0).slice(0,2).forEach(s=>arc(s,TD+.03-now(),1)); K.flare(tipP(2.65)[0],tipP(2.65)[1],tipZ(2.65)+30,{pal:G,s:380,dur:.3,gain:3.2}); Cn.shake(.4); Cn.SND.tick(1.9,.3); });
   // its light marks every enemy on the screen that no sword has pinned (far ones first)
   after(2.1,()=>{ const L=onScreen(300).filter(e=>!e.skyH).sort((a,b)=>fd(b.x,b.y,Px,Py)-fd(a.x,a.y,Px,Py)), st=Math.min(.03,.8/Math.max(1,L.length));
-    L.forEach((e,i)=>after(i*st,()=>{ if(e.dead||e.skyH) return; e.skyH=1; seal(e); hurt(e,Dm*.2); })); GFX.ambient(.36,.35,.38,2); SFX.heart&&SFX.heart(.9); });
+    L.forEach((e,i)=>after(i*st,()=>{ if(e.dead||e.skyH||!X.canTarget(e)) return; e.skyH=1; seal(e); hurt(e,Dm*.2); })); GFX.ambient(.36,.35,.38,2); SFX.heart&&SFX.heart(.9); });
   // ---- the held breath: the lightning goes out, the tower is drawn back up into the dark and the view goes with it
   // (detail pass) the ki of the field is drawn in, spiralling, to the place where the point of the tower will stop; the point sinks into it
   // (detail r2) the kit's random streaks and shells are left out: the threads and tightening rings are drawn above, each keeping its place frame to frame
@@ -840,7 +840,7 @@ function ultRain(id){ ultStart(id);
   after(TH,()=>{ GFX.light(Px,Py,hw*.95,'#ffd890',.35,1.2,{z:300}); Cn.SND.shing(.7,.4); GFX.ambient(.5,.46,.42,2); });
   // (detail r2) one slow pull home that starts as the tower bursts, so the collapse is seen from where the camera already is
   after(BKR?TH+.62:TH+.02,()=>Cn.back(BKR?.5:TE-TH-.04,'io'));
-  after(TE,()=>{ Lt.hold=0; Lt.life=.1; Lt.t=0; for(const e of V.en){ e.skyT=0; e.skyH=0; e.pin=0; } ultStop(); if(mk) mk.free(); }); }
+  after(TE,()=>{ Lt.hold=0; Lt.life=.1; Lt.t=0; for(const e of V.en)if(e.skyT||e.skyH||e.pin){ e.skyT=0; e.skyH=0; e.pin=0; } ultStop(); if(mk) mk.free(); }); }
 
 // ECLIPSE SWORD DANCE (sw_ult3, detail pass 2026-11-25): a sky piece. A blood moon rises behind him and every cut he makes feeds it:
 // eight cuts leave his blade one after another, faster and faster, each a long crescent that winds out round him to the edge of the
@@ -869,12 +869,12 @@ function moonWave(x,y,dir,o){ const r0=o.r0, r1=o.r1, tv=o.travel||0, dur=o.dur|
   return h; }
 function ultMoon(id){ ultStart(id);
   const mk=window.MK&&MK.on()?MK:null, Cn=X.cine, K=K3, F=FX3, Dm=70000*A.mul(id), x0=pl.x, y0=pl.gy, {hw,hh}=view(), f0=pl.f, yaw0=f0>0?0:Math.PI, T1=2.85, TE=4.9, tS=RT, now=()=>RT-tS, PI=Math.PI, tr=K.mats(), CP=pc(MOONP), CW=pc(MOONW);
-  const Ex=x0, Ey=y0-170, EZ=380, ER=250, live=()=>V.en.filter(e=>!e.dead&&Math.abs(e.x-x0)<hw*1.75&&e.y-y0>-hh*2.3&&e.y-y0<hh*1.3), dist=e=>Math.hypot(e.x-x0,(e.y-y0)/FSY);
+  const Ex=x0, Ey=y0-170, EZ=380, ER=250, live=()=>V.en.filter(e=>!e.dead&&X.canTarget(e)&&Math.abs(e.x-x0)<hw*1.75&&e.y-y0>-hh*2.3&&e.y-y0<hh*1.3), dist=e=>Math.hypot(e.x-x0,(e.y-y0)/FSY);
   const hurt=(e,d)=>dmg(e,Math.min(d,Math.max(1,e.hp*.8)),{crit:true,kb:0});
   // gt: the clock of the pieces drawn below (the one the scars, the cuts on the bodies and the threads are timed on). beat: a stroke has landed
   let gt=0, bT=-9, bS=0, sE=0; const beat=s=>{ bT=gt; bS=s; }, marks=[], scars=[];
   // the cut a stroke leaves on a body: it holds the body still and red until the click. The first of them are drawn (a white-hot slash)
-  const brand=e=>{ if(!e.mnB&&marks.length<28) marks.push({e,t0:gt,rot:(Math.random()<.5?1:-1)*rand(.5,1.05),sd:rand(0,9)}); e.mnB=Math.min(3,(e.mnB||0)+1); e.mnK=gt; e.stun=Math.max(e.stun,T1-now()+.4); e.mkC='#e01430'; e.mkT=RT+T1-now()+.1; };
+  const brand=e=>{ if(!X.canTarget(e)) return; if(!e.mnB&&marks.length<28) marks.push({e,t0:gt,rot:(Math.random()<.5?1:-1)*rand(.5,1.05),sd:rand(0,9)}); e.mnB=Math.min(3,(e.mnB||0)+1); e.mnK=gt; e.stun=Math.max(e.stun,T1-now()+.4); e.mkC='#e01430'; e.mkT=RT+T1-now()+.1; };
   // MOON SHADOW: the dark that spreads over the floor from under him, deepest in the held breath, eaten away after the cut
   const mD=lm('mnD',()=>F.mat({tex:'v3_scorch',nz:'cells',n1:[2,2,.01,.008],nk:.35,pw:.8,ero:.04,soft:.5,cA:'#000000',cB:'#000000',cC:'#000000',op:1,layer:'g'}));
   GFX.add(T1+1.5,(k,t)=>{ const g=eo3(sat(t/.7)), q=sat(t/T1), hs=sat((t-T1+.3)/.12)*(1-sat((t-T1)/.12)), f=sat((t-T1-.5)/1), r=mix(260,hw*2.7,g); F.quad(mD,x0,y0,r,r,.4,{a:(mix(.25,.42,q)+.08*hs)*(1-f*f),ero:.04+f*.7}); });
@@ -1099,7 +1099,7 @@ function ultMoon(id){ ultStart(id);
     // every cut on the screen opens as the wheel reaches it: a red stroke across each body, the nearest in full, and the body is thrown outward
     live().sort((a,b)=>dist(a)-dist(b)).forEach((e,i)=>{ const sd=(e.x-x0)*f0>=0?0:1, d=W[sd].dl+W[sd].w.tAt(dist(e));
       if(i<24) after(Math.max(0,d-.07),()=>moonBeam(e,i));
-      after(d,()=>{ if(e.dead) return; const n=e.mnB||0, a=Math.atan2(e.y-y0,e.x-x0); e.mnB=0; e.mkT=0; if(n){ hurt(e,Dm*.1*n); if(i<5){ K.ehit(e,{pal:MOONP,pw:1.2+.2*n,light:0}); K.sparks(e.x,e.y,e.h*.5+e.z,{pal:MOONP,n:10,sp:[400,1500],up:900,life:[.2,.55],s:3}); } }
+      after(d,()=>{ if(e.dead||!X.canTarget(e)) return; const n=e.mnB||0, a=Math.atan2(e.y-y0,e.x-x0); e.mnB=0; e.mkT=0; if(n){ hurt(e,Dm*.1*n); if(i<5){ K.ehit(e,{pal:MOONP,pw:1.2+.2*n,light:0}); K.sparks(e.x,e.y,e.h*.5+e.z,{pal:MOONP,n:10,sp:[400,1500],up:900,life:[.2,.55],s:3}); } }
         if(i<7) cutFlash(e,a,MOONP,180); else if(i<14) chips(e,a); else if(i>=19&&i<40) hitFx(e,'#ff5a70',1.1); if(i>=5&&i<8) K.ehit(e,{pal:MOONP,pw:1.3,light:0}); else if(i>=11&&i<19) hitFx(e,i%2?'#ff5a70':'#ffffff',1.4);
         K.knock(e,{from:[x0,y0],dist:400,up:rand(1800,2200),stun:1.2}); }); }); });
   // (detail r2) the collapsed dark bursts: one white flash where it was, a stop, a hard shake, its light thrown down on the whole floor
@@ -1119,10 +1119,10 @@ function ultMoon(id){ ultStart(id);
   after(T1+.5,()=>Cn.sweep(x0,y0,Dm,{max:.35}));
   // ---- what is left: petals come down while the fuses burn, the light comes back, he stands
   after(T1+.3,()=>{ K.petals(x0,y0-200,hw*1.5,{pal:MOONP,n:60,z0:400,z1:1700,life:1.7,s:2.6}); });
-  after(T1+.62,()=>{ if(mk) mk.play('stand'); for(const e of V.en){ e.mnB=0; } Cn.move({zoom:.62,tilt:.06,roll:-.02},.5); GFX.light(x0,y0,hw*1.3,'#c0102a',.4,1.2,{z:300}); });
+  after(T1+.62,()=>{ if(mk) mk.play('stand'); for(const e of V.en)if(e.mnB)e.mnB=0; Cn.move({zoom:.62,tilt:.06,roll:-.02},.5); GFX.light(x0,y0,hw*1.3,'#c0102a',.4,1.2,{z:300}); });
   after(T1+1.5,()=>GFX.ambient(.78,.66,.68,.6));
   after(TE-1.05,()=>Cn.back(1));
-  after(TE,()=>{ for(const e of V.en) e.mnB=0; ultStop(); if(mk) mk.free(); }); }
+  after(TE,()=>{ for(const e of V.en)if(e.mnB)e.mnB=0; ultStop(); if(mk) mk.free(); }); }
 
 X.reg('sword',{basic:{fn:basic,cd:basicCd},skills:SKILL,ults:{sw_ult1:ultZero,sw_ult2:ultRain,sw_ult3:ultMoon},onHurt:src=>{ if(!counterReady()) return false; counter(src); return true; },
   glow:()=>{ if(counterReady()) glow(fx,pl.x,pl.gy-BODY,150,'#ffe9a0',.12+.08*Math.sin(RT*6)); }});

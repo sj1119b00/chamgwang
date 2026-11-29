@@ -1,5 +1,7 @@
 PF.regionMaps.register(6, 'village', {
   "name": "세 축의 발명 공방",
+  "worldScene":{"biome":"genesisVillage","grade":[.01,-.018],"terraces":[[3240,1440,1110,810,103],[4920,3070,960,690,66]],
+    "buildingTypes":["PressureWall","RelayRack","TransferBus","laboratory","chamber","FluxPole"]},
   "size": [66, 44],
   "sites": {"I": [5, 35], "F": [60, 8], "N": [60, 37], "P": [9, 25], "C": [18, 33], "H": [33, 18], "S": [49, 31], "A": [21, 14], "B": [34, 7], "D": [46, 17]},
   "streets": ["I C S N", "I P A B D F", "C H B", "H D S", "A H"],

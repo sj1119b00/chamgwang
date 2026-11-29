@@ -151,7 +151,8 @@ const css=document.createElement('style'); css.id='hubcss'; css.textContent=`
 .hub .scroll{overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;min-height:0;scrollbar-width:thin;scrollbar-color:rgba(235,167,78,.5) transparent}
 .hub .col{display:flex;flex-direction:column;min-height:0;padding:12px 14px}
 .hub .lore{font:400 12.5px/1.6 ${KR};color:#CBD2CE;margin:6px 0 4px}
-.hub .kv{display:flex;justify-content:space-between;gap:10px;font:400 12.5px ${KR};padding:5px 0;border-bottom:1px solid rgba(141,201,191,.1)} .hub .kv b{font-weight:700;text-align:right}
+ .hub .kv{display:flex;justify-content:space-between;gap:10px;font:400 12.5px ${KR};padding:5px 0;border-bottom:1px solid rgba(141,201,191,.1)} .hub .kv b{font-weight:700;text-align:right}
+ .hub select[data-outfit]{color:inherit;background:#20272a;border:1px solid #526467;border-radius:3px;padding:3px 7px;font:inherit;max-width:65%}
 /* zone map */
 .hub .zlist{width:min(330px,40vw);display:flex;flex-direction:column;padding:6px}
 .hub .zrow{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:34px;padding:0 10px;border:0;border-bottom:1px solid rgba(141,201,191,.08);background:transparent;text-align:left;font:500 13px ${KR}}
@@ -170,7 +171,8 @@ const css=document.createElement('style'); css.id='hubcss'; css.textContent=`
 .hub .hc b{font:700 13.5px ${KR}} .hub .hc small{font:600 8.5px ${MONO};letter-spacing:.14em;color:${MU}}
 .hub .hc i{position:absolute;top:5px;left:9px;font:600 10px ${MONO};font-style:normal;color:${AM}}
 .hub .hdet{flex:1;min-width:230px}
-.hub .hdet .hero-model{float:right;width:clamp(92px,14vw,188px);height:auto;margin:0 0 4px 4px}
+.hub .hdet .hero-model{float:right;width:clamp(132px,20vw,266px);height:auto;margin:0 0 4px 4px;touch-action:pan-y;cursor:grab}
+.hub .hdet .hero-model:active{cursor:grabbing}
 .hub .hdet .rule{clear:both}
 .hub .hdet .big{font:900 28px ${KR};letter-spacing:.02em}
 .hub .tagl{display:inline-block;margin:4px 0 6px;padding:2px 8px;border:1px solid rgba(235,167,78,.5);font:600 11px ${KR};color:${AM}}
@@ -468,9 +470,12 @@ function drawFx(t,scr){ const w=fxc.clientWidth|0, h=fxc.clientHeight|0; if(!w||
       fg.strokeStyle=`rgba(200,225,220,${.12+.16*p.v})`; fg.lineWidth=d*.8; fg.beginPath(); fg.moveTo(p.x,p.y); fg.lineTo(p.x+H*.008*p.v,p.y-H*.05*p.v); fg.stroke(); }
     else { p.y-=H*.0016*p.v; p.x+=Math.sin(t*.6+p.l*9)*d*.3; if(p.y<-4){ p.y=H+4; p.x=Math.random()*W; }
       fg.fillStyle=`rgba(235,190,120,${.18+.25*Math.sin(t*1.3+p.l*7)**2})`; fg.fillRect(p.x,p.y,d*1.6,d*1.6); } } }
-function drawPortrait(c,cls,t){ const w=c.clientWidth|0; if(!w) return; const dpr=Math.min(2,window.devicePixelRatio||1), s=Math.round(w*dpr); if(c.width!==s){ c.width=s; c.height=s; }
-  const g=c.getContext('2d'); g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,s,s); const ok=S.classReady(cls);
-  glow(g,s*.5,s*.62,s*.42,profiles[cls].accent,ok?.3:.1);
+function drawPortrait(c,cls,t){ const w=c.clientWidth|0; if(!w) return; const featured=c.classList.contains('hero-model');
+  const dpr=Math.min(2,window.devicePixelRatio||1),s=Math.round(w*dpr),h=featured?Math.round(s*1.36):s;
+  if(c.width!==s||c.height!==h){c.width=s;c.height=h;}
+  const g=c.getContext('2d'); g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,s,h); const ok=S.classReady(cls);
+  glow(g,s*.5,h*.62,s*.42,profiles[cls].accent,ok?.3:.1);
+  if(window.PlayableHuman?.portrait(g,cls,t,s,featured))return;
   if(window.MK){MK.portrait(g,cls,t+ORDER.indexOf(cls),s);return;}
   g.save();
   // Leave room above the raised axe head in its square roster portrait.
@@ -541,7 +546,8 @@ function viewHero(){ const sv=SV(); if(!hSel) hSel=pl.cls; const c=hSel, ids=A.O
   const nSk=ids.filter(i=>sk(i)&&sk(i).type==='skill').length;
   return `<div class="top"><button class="btn back" data-go="${booted?'town':'title'}">← 뒤로<small>BACK</small></button><div style="display:flex;flex-direction:column"><b style="font:700 17px ${KR}">후손 선택</b><span class="hk">Bloodline of the man</span></div></div>
   <div class="sheet"><div class="roster panel scroll">${ORDER.map(k=>`<div class="hc ${k===c?'on':''}" data-h="${k}"><i>LV ${lvOf(k)}</i><canvas data-hero="${k}"></canvas><b>${NAMES[k]}</b><small>${profiles[k].en}</small></div>`).join('')}</div>
-  <div class="hdet panel col"><div class="scroll" style="flex:1"><canvas class="hero-model" data-hero="${c}" role="img" aria-label="${NAMES[c]} 스틱맨"></canvas><span class="hk">${profiles[c].en}</span><div class="big">${NAMES[c]}</div><div><span class="tagl">${profiles[c].roleLabel}</span> <span class="tagl">LV ${lvOf(c)}</span></div>
+  <div class="hdet panel col"><div class="scroll" style="flex:1"><canvas class="hero-model" data-hero="${c}" tabindex="0" role="img" aria-label="${NAMES[c]} 3D 모델. 방향키로 회전하고 Enter로 얼굴을 확대합니다." title="드래그로 회전 · 두 번 눌러 얼굴 확대"></canvas><span class="hk">${profiles[c].en}</span><div class="big">${NAMES[c]}</div><div><span class="tagl">${profiles[c].roleLabel}</span> <span class="tagl">LV ${lvOf(c)}</span></div>
+    <label class="kv"><span>의상</span><select data-outfit="${c}" aria-label="${NAMES[c]} 의상">${ORDER.map(k=>`<option value="${k}" ${(window.PlayableHuman?.outfit(c)||c)===k?'selected':''}>${NAMES[k]}</option>`).join('')}</select></label>
     <div class="lore">${profiles[c].lore}</div><div class="rule"></div>
     ${ready(c)?`<div class="kv"><span>기본 공격</span><b>${sig[0]||'-'}</b></div><div class="kv"><span>스킬</span><b>${nSk}개</b></div><div class="kv"><span>궁극기</span><b>${sig.slice(1).join(' · ')||'-'}</b></div>`:`<div class="mut">전투 데이터 동기화 중…</div>`}</div>
     <div style="padding-top:10px"><button class="btn pri" style="width:100%" data-act="pick" ${ready(c)?'':'disabled'}>${c===pl.cls?'이 후손으로 진입':'이 후손으로 교체'}<small>${c===pl.cls?'DEPLOY':'SWITCH'}</small></button></div></div></div>`; }
@@ -625,6 +631,8 @@ G.menuOverride=el=>{ const sv=SV(); sv.opt=sv.opt||{}; sv.opt.stick=true;
   on('[data-act=cont]',()=>{ booted=true; go('town'); });
   on('[data-act=new]',()=>{ hSel=pl.cls; go('hero'); });
   on('[data-h]',b=>{ hSel=b.dataset.h; R(); });
+  const outfitChoice=ui.querySelector('select[data-outfit]');
+  if(outfitChoice) outfitChoice.onchange=()=>window.PlayableHuman?.wear(outfitChoice.dataset.outfit,outfitChoice.value);
   on('[data-act=pick]',()=>{ const c=hSel; if(!ready(c)) return; if(c!==pl.cls){ A.swapClass(c); setClass(c,true); } booted=true; go('town'); });
   on('[data-q]',b=>{ const v=b.dataset.q; if(v==='seal'){ qSel='seal'; R(); return; } const k=+v; if(k>openCh()){ toast('앞 구역의 왕을 먼저 제압해야 합니다'); return; } qSel=k; R(); });
   { const zc=ui.querySelector('canvas[data-zmap]'); if(zc){ drawZmap(zc,performance.now()/1000); zc.onclick=e=>{ e.stopPropagation(); const k=zmapPick(zc,e); if(k==='seal'){ qSel='seal'; R(); } else if(k>=0){ if(k>openCh()){ toast('앞 구역의 왕을 먼저 제압해야 합니다'); return; } qSel=k; R(); } }; } }
@@ -719,6 +727,6 @@ G.hubResult=o=>{ const {gold,item,sold,D}=settle(o);
 { const tm=A.toMenu; A.toMenu=G.api.toMenu=function(){ if(booted) scr='town'; return tm.apply(this,arguments); }; }
 G.hub={get H(){ return H; },get scr(){ return scr; },get qSel(){ return qSel; },go,newItem,rollRar,RAR,stat,settle,restock,ZONES,drawOpticTarget:drawResident,save:hsave,reset(){ H=freshH(); restock(); hsave(); }};
 // zone maps (dun.js) and skill colours (chroma.js) build on surv.js, which this file loads before
-for(const f of ['dun','chroma']){ const sc=document.createElement('script'); sc.src=f+'.js?v=2'; document.head.appendChild(sc); }
+for(const f of ['dun','chroma']){ const sc=document.createElement('script'); sc.src=f+'.js?v='+(f==='dun'?4:2); document.head.appendChild(sc); }
 if(G.mode==='menu') A.menuRender();
 })();

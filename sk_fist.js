@@ -200,7 +200,7 @@ const SKILL={
           if(!burstPlayed){ burstPlayed=true; if(!sound(id,'burst',[n])) sfx('boom',1,.6); }
           inCircle(p.x,p.y,260,o=>{ const dx=o.x-p.x, dy=o.y-p.y, l=Math.hypot(dx,dy)||1; if(ec++<4) K.ehit(o,{pal:'azure',pw:1.2,ring:0}); smash(o,d,{kb:0,push:400,up:1200,sx:p.x,sy:p.y},dx/l,dy/l,1100,750); });
           K.popAll('seal',o=>{ dmg(o,d*.4,{kb:0,push:200,up:900,sx:p.x,sy:p.y}); fling(o,ca,sa,800,700); },{full:3,pw:.7}); };
-        kiShot(p); V.pj.push(p); }
+        kiShot(p); RPG.sv.fireProjectile(p); }
       K.dust(pl.x,pl.gy,{n:6,dir:a0+PI,spread:.8,sp:[250,650],a:.4}); pring(pl.x+Math.cos(a0)*100,pl.gy+Math.sin(a0)*100,BODY*.9,a0,120,PK,.26,{travel:60}); if(!sound(id,'release',[n])) sfx('boom',.7,.5); }); }},
   // STOMP: ki is drawn down into the raised foot; then the floor answers and nothing else does - a star of cracks runs out from his foot,
   // white-hot, behind one thick wave over the floor, stones jump where its arms end, and everything standing on it is thrown up and outward.
@@ -237,7 +237,7 @@ const SKILL={
   fs_tornado:{fn(id){ if(V.zones.some(z=>z.torn)||countIn(700)<2) return false; const d=D(id), R=EVO(id)?320:240; let fc=0, ft=-1;
     twister(R,3);
     S([['gy02',.05],['gy03',.05],['gy04',.05],['gy05',.05]]); if(!sound(id,'release')) sfx('whoosh',.8,.8);
-    V.zones.push({torn:true,follow:true,r:R,life:3,tick:.2,fn:e=>{ const an=Math.atan2((e.y-pl.gy)/FSY,e.x-pl.x), dx=e.x-pl.x, dy=e.y-pl.gy, l=Math.hypot(dx,dy)||1; if(ft!==RT){ ft=RT; fc=0; }
+    RPG.sv.addZone({torn:true,follow:true,r:R,life:3,tick:.2,fn:e=>{ const an=Math.atan2((e.y-pl.gy)/FSY,e.x-pl.x), dx=e.x-pl.x, dy=e.y-pl.gy, l=Math.hypot(dx,dy)||1; if(ft!==RT){ ft=RT; fc=0; }
         if(fc++<3) hitFx(e,C1,.8); smash(e,d,{kb:0,stun:.25},-dy/l,dx/l,800,800); if(!e.dead){ K.knock(e,{dir:an+(EVO(id)?2.5:2.2),dist:EVO(id)?200:150,up:950,fx:0}); e.flash=Math.min(e.flash,.3); } },
       onTick:z=>{ if(!anim.seq) S([['gy02',.05],['gy03',.05],['gy04',.05],['gy05',.05]]); if(!sound(id,'pulse')) sfx('whoosh',1.2,.3); K.dust(z.x,z.y,{n:2,r:R*.5,sp:[150,400],a:.3}); },
       onEnd:()=>{ if(lock) return; const x=pl.x, y=pl.gy; K.shock(x,y,{r:R*1.9,dur:.4,pal:PK,dust:6,light:0}); K.sparks(x,y,BODY,{pal:PK,n:12,sp:[400,1200],up:900}); GFX.light(x,y,R*2.6,PK.l,.8,.3,{z:160}); if(!sound(id,'finish')) sfx('boom',.9,.6); trauma=Math.min(1,trauma+.25);
@@ -245,7 +245,7 @@ const SKILL={
   // IRON BODY: golden ki running round him on three rings; every beat they strike outward and what they touch is shoved off, branded gold
   fs_aura:{fn(id){ if(V.armor>0||countIn(640)<3) return false; const d=D(id), T=EVO(id)?6:4; V.armor=T; charge(); if(!sound(id,'charge',[T])) sfx('rise',.7,.6); stamp('아이언',{x:.5,y:.2,size:.08,life:.8,c:C2}); let fc=0, ft=-1;
     aura(T);
-    V.zones.push({follow:true,r:260,life:T,tick:.5,fn:e=>{ const dx=e.x-pl.x, dy=e.y-pl.gy, l=Math.hypot(dx,dy)||1; if(ft!==RT){ ft=RT; fc=0; }
+    RPG.sv.addZone({follow:true,r:260,life:T,tick:.5,fn:e=>{ const dx=e.x-pl.x, dy=e.y-pl.gy, l=Math.hypot(dx,dy)||1; if(ft!==RT){ ft=RT; fc=0; }
         if(fc++<3) pow(e,PG,Math.atan2(dy,dx),.9,1); else hitFx(e,C2,.9); smash(e,d,{kb:0,push:200,up:350},dx/l,dy/l,1000,520);
         if(!e.dead) thrown(e,PG,dx/l,dy/l,.6); }, onTick:z=>{ if(!sound(id,'pulse')) sfx('boom',.5,.3); floorRing(pl.x,pl.gy,90,330,.3,PG,{gain:2.2}); },
       onEnd:()=>{ if(!lock) sound(id,'finish'); }}); }},
@@ -519,7 +519,7 @@ function ultBeam(id){ ultStart(id); const Cn=X.cine, {hw,hh}=view(), Dm=60000*A.
       after(dl,()=>{ const d=Math.atan2(s.sa*FSY,s.ca); K.debris(s.x,s.y,{n:6,r:70,sp:[300,1100],up:1600,size0:8,size:30,c:'#6a6474'}); K.sparks(s.x,s.y,S*.4,{pal:PG,n:6,dir:d,spread:.8,sp:[500,1700],up:900}); GFX.light(s.x,s.y,380,PG.l,.7,.3,{z:100});
         K.dust(s.x,s.y,{n:4,r:S*.25,dir:d,spread:1.1,sp:[200,700],a:.5,s:1.3,life:1.2});
         if(s.i%4===1&&ns<2){ const z=[430,250][ns++]; K.vsmoke(s.x+s.ca*520,s.y+s.sa*520*FSY,{s:z,dur:1.1+z/600,a:.36,rise:120+z*.5,vx:s.ca*(700-z*.5),delay:.05*ns,c:'#16110e',c2:'#5e4c36',lit:.6}); } }); } });
-  after(tK,()=>{ for(const e of V.en) e.gdT=0; Cn.sweep(x0,y0,Dm,{speed:5200,max:.3,push:1.5}); });
+  after(tK,()=>{ for(const e of V.en)if(e.gdT)e.gdT=0; Cn.sweep(x0,y0,Dm,{speed:5200,max:.3,push:1.5}); });
   // ---- what is left: the tracks go out one after another from his feet outward, the rocks cool and settle into the floor, the smoke drifts off; the camera comes home
   after(tK+.3,()=>{ Cn.back(1.3); GFX.ambient(.8,.82,.88,1.5); });
   after(tK+.1,()=>{ K.embers(x0,y0,hw*.9,{pal:PG,n:40,life:1.4}); });
@@ -1036,7 +1036,7 @@ function ultSphere(id){ ultStart(id); const Cn=X.cine, {hw,hh}=view(), Dm=70000*
         for(let i=0;i<5;i++){ const a=i/5*TAU+rand(0,.6); GFX.pt({x:x+Math.cos(a)*20,y:y+Math.sin(a)*20*FSY,z:c.s*.15,vx:Math.cos(a)*rand(90,200),vy:Math.sin(a)*rand(90,200)*FSY,vz:rand(20,90),g:0,drag:2,life:rand(.7,1),s:rand(22,36),grow:30,c:GFX.rgb('#7c94b4'),a:.2,b:'alpha',fk:1.4,pri:1}); } }
       if(fly&&GFX.on){ const u0=Math.max(0,u-.09); GFX.line(q3.ln,mix(Qx,c.x,u0),mix(Qy,c.y,u0),200*(1-u0)+c.hp*4*u0*(1-u0)+c.s*.4,x,y,z+c.s*.4,c.s*.045,q3.cm,.55,0,c.v,1,0); } }
     // the thrown bodies: each is flung outward turning, trails sparks, and goes up in its own blue-white flash and a spray of splinters
-    if(q>0&&GFX.on) for(const d of V.dying){ if(!d.k3){ d.k3=1; if(d.vx==null){ const dx=d.e.x-Qx, dy=d.e.y-Qy, l=Math.hypot(dx,dy)||1, sp=rand(800,1500)*(d.e.d.heavy?.45:1); d.vx=dx/l*sp; d.vy=dy/l*sp*.7; d.vz=rand(700,1250); d.spin=rand(-9,9); } d.life=rand(.5,.75); d.nt=0; }
+    if(q>0&&GFX.on) for(const d of V.dying){ if(!d.k3&&X.canTarget(d.e)){ d.k3=1; if(d.vx==null){ const dx=d.e.x-Qx, dy=d.e.y-Qy, l=Math.hypot(dx,dy)||1, sp=rand(800,1500)*(d.e.d.heavy?.45:1); d.vx=dx/l*sp; d.vy=dy/l*sp*.7; d.vz=rand(700,1250); d.spin=rand(-9,9); } d.life=rand(.5,.75); d.nt=0; }
       const u=sat(d.t/d.life), x=d.e.x+d.vx*d.t, y=d.e.y+d.vy*d.t, z=Math.max(0,d.vz*d.t-1400*d.t*d.t)+70, sz=70+40*u; GFX.bill(q3.gl,x,y,z,sz,sz,0,q3.cl,.4*(1-u*u)); GFX.line(q3.ln,x-d.vx*.14,y-d.vy*.14,Math.max(0,z-(d.vz-2800*d.t)*.14),x,y,z,16,q3.cm,.8*(1-u),0,d.e.x,1,0);
       if(d.t>d.nt){ d.nt=d.t+.045; GFX.pt({x:x+rand(-20,20),y,z:z+rand(-30,50),vx:-d.vx*.15,vy:-d.vy*.15,vz:rand(-60,160),g:500,drag:2,life:rand(.25,.45),s:rand(3,5),m:3,len:.05,c:GFX.rgb(P.s),c2:P.b,L:3}); }
       if(u>.72&&!d.k4){ d.k4=1; const l=Math.hypot(d.vx,d.vy)||1; d.fx=x; d.fy=y; d.fz=z; d.ft=d.t;
@@ -1088,7 +1088,7 @@ function ultSphere(id){ ultStart(id); const Cn=X.cine, {hw,hh}=view(), Dm=70000*
     Cn.peak(Qx,Qy-BODY*.5,{ca:.008,blur:0,tint:'#eaf6ff',a:.3,hold:.03,out:.04}); hitstop=Math.max(hitstop,.05); after(.05,()=>{ Cn.peak(Qx,Qy-BODY*.5,{ca:.03,blur:.1,tint:'#40c0ff',a:.2,hold:.02,out:.13}); Cn.move({x:Qx,y:Qy-BODY*.4,zoom:.6,tilt:.2,roll:0},.2,'out'); }); Cn.shake(1.8); GFX.light(Qx,Qy,hw*1.3,P.l,1,.3,{z:260}); Cn.SND.hit(1); SFX.boom(1.8,1);
     GFX.ambient(.2,.25,.46,30);
     // every brand goes off at once: the six nearest with the whole burst, the rest with one cheap flash each (the kit's burst on a hundred bodies is hundreds of draws)
-    { const ML=V.en.filter(e=>!e.dead&&K.marked(e,'brand')).sort((a,b)=>Math.hypot(a.x-Qx,a.y-Qy)-Math.hypot(b.x-Qx,b.y-Qy)), FL=[];
+    { const ML=V.en.filter(e=>!e.dead&&X.canTarget(e)&&K.marked(e,'brand')).sort((a,b)=>Math.hypot(a.x-Qx,a.y-Qy)-Math.hypot(b.x-Qx,b.y-Qy)), FL=[];
       ML.forEach((e,i)=>{ const h=K.marked(e,'brand'), n=h.n; if(i<3) h.pop({pw:.5}); else { h.end(); if(FL.length<60) FL.push(e); } dmg(e,e.d.boss?Dm*.015*n:Math.min(Dm*.015*n,e.hp*.5),{crit:true,sx:Qx,sy:Qy}); });
       if(GFX.on&&FL.length) GFX.add(.14,kk=>{ const g=.5+eo3(kk), a=(1-kk)*(1-kk); for(const e of FL){ const sz=e.h*.4*g; GFX.bill(q3.gl,e.x,e.y,e.z+e.h*.55,sz,sz,0,kk<.3?q3.cw:q3.cl,a); } }); }
     for(const e of X.onScreen(300)){ K.knock(e,{from:[Qx,Qy],dist:500,up:1800}); const dx=e.x-Qx, dy=e.y-Qy, l=Math.hypot(dx,dy)||1; thrown(e,P,dx/l,dy/l,0); } });

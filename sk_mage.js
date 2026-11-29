@@ -83,7 +83,7 @@ function ceiling(x,y,z,o={}){ const h={x,y,z,r:o.r||1500,a:1,g:1,eye:0,fl:0,dead
 function ring1(x,y,r,o={}){ if(!F.on) return; const m=mm().m, C=col(K.pal(o.pal||ARC)), dur=o.dur||.28, sd=rand(0,9);
   GFX.add(dur,k=>{ const e=eo3(k), rr=mix(r*.15,r,e), th=r*mix(.28,.1,k); F.ring(m.shL,x,y,rr-th,rr,{...C,a:Math.min(1,(1-k)*(1-k)*1.6),gain:2.4*(o.gain||1),t0:sd}); },o.delay||0); }
 // LAUNCH: everything light within R of an impact is thrown into the air and away from it (they fly before the damage wave takes them)
-function launch(x,y,R){ for(const e of V.en){ if(e.dead||e.d.heavy) continue; const dx=e.x-x, dy=e.y-y, l=Math.hypot(dx,dy)||1; if(l>R) continue; const k=1-l/R*.6; e.vz=Math.max(e.vz,rand(900,1600)*k); e.kx+=dx/l*420*k; e.ky+=dy/l*420*k; } }
+function launch(x,y,R){ for(const e of V.en){ if(e.dead||e.d.heavy||!X.canTarget(e)) continue; const dx=e.x-x, dy=e.y-y, l=Math.hypot(dx,dy)||1; if(l>R) continue; const k=1-l/R*.6; e.vz=Math.max(e.vz,rand(900,1600)*k); e.kx+=dx/l*420*k; e.ky+=dy/l*420*k; } }
 // COMET: a painted thing coming down a slanted path onto a floor point: a painted tail of fire behind it, its shadow growing under it.
 //  o: {img, asp, s (half height on landing), s0 (size far away, fraction), h0, dx (how far to the side it starts), dur, ease, tail (length in sizes), tw (tail width), spin, rot, pal, tint, big, land()}
 function comet(x,y,o={}){ const dur=o.dur||.5; if(!F.on){ if(o.land) after((o.delay||0)+dur,o.land); return; }
@@ -213,7 +213,7 @@ function wellFx(x,y,R,dur){ const h={life:1}; if(!F.on) return h; const m=mm(), 
     for(let q=0;q<NA;q++){ const ps=[], a0=sd+q*TAU/NA+t*(2.6+3.4*k); for(let j=0;j<NP;j++){ const u=j/(NP-1), rr=mix(RO,hs*.3,Math.pow(u,.85)), g=a0+u*(3+1.8*k), up=sat((u-.62)/.38); ps.push({x:x+Math.cos(g)*rr,y:y+Math.sin(g)*rr*FSY,z:5+z*up*up,w:R*.17*Math.pow(Math.sin(Math.PI*Math.min(1,u*1.04)),.7)*(q%2?.72:1)*(1-.5*cl)+2}); }
       F.ribbon(m.m.trB,ps,{...C,a:.9*a,gain:2.4,t0:sd+q,fd:[.4,.04,0,0]}); F.ribbon(m.m.trC,ps.map(p=>({x:p.x,y:p.y,z:p.z,w:p.w*.3})),{...CW,a:a,gain:4.2,t0:sd+q,fd:[.4,.04,0,0]}); }
     // the threads: every body inside is tied to the star (one strip for all of them)
-    { const ps=[]; let c=0; for(const e of V.en){ if(e.dead||c>=7) continue; const l=Math.hypot(e.x-x,(e.y-y)/FSY); if(l>R*1.15||l<hs) continue; c++; const ez=e.h*.55+e.z;
+    { const ps=[]; let c=0; for(const e of V.en){ if(e.dead||c>=7||!X.canTarget(e)) continue; const l=Math.hypot(e.x-x,(e.y-y)/FSY); if(l>R*1.15||l<hs) continue; c++; const ez=e.h*.55+e.z;
         if(ps.length){ const p=ps[ps.length-1]; ps.push({x:p.x,y:p.y,z:p.z,w:0},{x:e.x,y:e.y,z:ez,w:0}); }
         for(let j=0;j<6;j++){ const u=j/5, wv=Math.sin(u*9-t*18+c)*14*Math.sin(Math.PI*u); ps.push({x:mix(e.x,x,u),y:mix(e.y,y,u),z:mix(ez,z,u)+wv,w:mix(44,10,u)}); } }
       if(ps.length>1){ F.ribbon(m.m.trB,ps,{...C,a:.85*a,gain:2.4,t0:sd,fd:[0,0,0,0]}); F.ribbon(m.m.trC,ps.map(p=>({x:p.x,y:p.y,z:p.z,w:p.w*.3})),{...CW,a,gain:4.2,t0:sd,fd:[0,0,0,0]}); } }
@@ -282,14 +282,14 @@ function fling(e,o={}){ if(!e||!e.dead) return; const q=V.dying[V.dying.length-1
   if(o.dir!=null){ ux=Math.cos(o.dir); uy=Math.sin(o.dir)*FSY; } else { const dx=e.x-(o.sx??pl.x), dy=e.y-(o.sy??pl.gy), l=Math.hypot(dx,dy)||1; ux=dx/l; uy=dy/l; }
   const sp=(o.push??160)*3.4*(e.d.heavy?.4:1); q.vx=ux*sp; q.vy=uy*sp; q.vz=420+(o.up||0)*.5; q.spin=rand(4,9)*(ux<0?-1:1); q.life=.6; }
 // HIT: damage with its reaction - the living are pushed and lifted (dmg's push/up), the killed are flung
-function hit(e,d,o={}){ if(!e||e.dead) return; dmg(e,d,o); fling(e,o); }
+function hit(e,d,o={}){ if(!e||e.dead||!X.canTarget(e)) return; dmg(e,d,o); fling(e,o); }
 // basic: a comet that leaves the staff's tip at once, drops to chest height as it bends onto its target and goes through the body as a needle
 // of light; the body is knocked along its flight and static clings a moment
 function basic(){ const e=nearest(900); if(!e) return false; const a=angTo(e); face(a); quick(true); const n=1+Math.floor((L('mg_basic')+1)/2), d=1300*A.mul('mg_basic'), tp=tip(), side=Math.random()<.5?1:-1;
   for(let k=0;k<n;k++) after(k*.06,()=>{ const tq=tip(), b=a+(n>1?(k-(n-1)/2)*.42:side*.4), p={x:tq.x,y:pl.gy,z0:tq.z,vx:Math.cos(b)*1500,vy:Math.sin(b)*1500,life:1.4,d:0,dd:d,r:70,home:e,turn:7,c:C1,v:{x:tq.x,y:tq.y-tq.z},h:BODY*.5,spin:false};
     p.fx=cometFx(p);
     p.onHit=(e,p)=>{ const dir=fdir(p.vx,p.vy); pierce(e,Math.atan2(p.vy,p.vx)); K.ehit(e,{pal:ARC,pw:.8,dir,light:0}); hit(e,p.dd,{kb:0,push:170,dir,sx:p.x-p.vx,sy:p.y-p.vy}); K.mark(e,'shock',{dur:.7,pal:ARC}); GFX.light(e.x,e.y,340,ARC.l,.7,.3,{z:e.h*.5}); };
-    V.pj.push(p); });
+    RPG.sv.fireProjectile(p); });
   K.flare(tp.x,tp.y,tp.z,{pal:ARC,s:110,dur:.14,gain:2.4}); sfx('whoosh',1.8,.4); sfx('slash',1.7,.25);
   return true; }
 
@@ -369,7 +369,7 @@ const SKILL={
       K.mark(e,'shock',{dur:2.2,pal:ARC}); if(v<1) K.ehit(e,{pal:ARC,pw:.6,dir:fdir(x-sx,y-sy),ring:0,light:0}); else hitFx(e,C2,1.2);
       hit(e,d*.65,{kb:0,stun:.5,push:90,sx,sy}); sfx('slash',2,.2); if(v<8) GFX.light(x,y,440,ARC.l,.75,.25,{z:120});
       if(k===0){ hitstop=Math.max(hitstop,.04); trauma=Math.min(1,trauma+.15); }
-      const nx=V.en.filter(o=>!o.dead&&!seen.has(o)&&Math.hypot(o.x-x,o.y-y)<640).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y));
+      const nx=V.en.filter(o=>!o.dead&&X.canTarget(o)&&!seen.has(o)&&Math.hypot(o.x-x,o.y-y)<640).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y));
       // the evolved chain forks at every other hop
       live++; after(.085,()=>{ live--; jump(nx[0],k+1,nd,x,y); if(EVO(id)&&nx[1]&&k%2===0) jump(nx[1],k+2,nd,x,y); if(!live) finish(); }); };
     after(.08,()=>{ K.flare(tp.x,tp.y,tp.z,{pal:ARC,s:90,dur:.16,gain:2.6}); const e=e0.dead?nearest(1000):e0; if(!e){ ch.fire(); return; } jump(e,0,n0,pl.x,pl.gy); }); }},
@@ -387,13 +387,13 @@ const SKILL={
       inCircle(x,y,R,e=>{ const ex=e.x, ey=e.y; hit(e,d*.6,{kb:0,push:120,up:400,stun:1.2,slow:2.5,big:true,sx:x,sy:y}); if(e.dead) return; K.mark(e,'frost',{dur:2.7,pal:FRO,s:.6}); if(T.length<6) crown(ex,ey,60,3,1.25,{h:Math.max(120,e.h*.7),cn:3,delay:.05}); T.push(e); });
       T.sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y)).slice(0,3).forEach(e=>K.ehit(e,{pal:FRO,pw:.8,ring:0,dir:fdir(e.x-x,e.y-y)}));
       // the edge of the mist: what stands between R and R2 is not frozen, only chilled (slowed, rimed) as the roll reaches it
-      V.en.forEach(e=>{ if(e.dead||T.includes(e)) return; const l=Math.hypot(e.x-x,(e.y-y)/FSY); if(l>R2) return; after(.12+.3*sat((l-R)/(R2-R)),()=>{ if(e.dead) return; dmg(e,d*.12,{kb:0,push:90,slow:1.6,sx:x,sy:y}); K.mark(e,'frost',{dur:1.6,pal:FRO,s:.45}); }); });
+      V.en.forEach(e=>{ if(e.dead||!X.canTarget(e)||T.includes(e)) return; const l=Math.hypot(e.x-x,(e.y-y)/FSY); if(l>R2) return; after(.12+.3*sat((l-R)/(R2-R)),()=>{ if(e.dead) return; dmg(e,d*.12,{kb:0,push:90,slow:1.6,sx:x,sy:y}); K.mark(e,'frost',{dur:1.6,pal:FRO,s:.45}); }); });
       // the ice lets go: every frozen body cracks out of it
       after(2.5,()=>{ if(G_over()) return; let c=0; T.forEach(e=>{ if(e.dead) return; const h=K.marked(e,'frost'); if(!h) return; h.pop({quiet:c++>=4,pw:.7}); hit(e,d*.4,{kb:0,push:200,up:700,sx:x,sy:y}); }); if(c) sfx('shatter',.6); }); }); }},
   // GRAVITY: a funnel that keeps tightening round a dark star and drags the crowd in along streaks of light, then gives it all back upward
   mg_vortex:{fn(id){ const t=densest(800); if(!t) return false; const d=D(id), x=t.x, y=t.y, R=EVO(id)?420:330, pull=EVO(id)?520:360; face(angTo(t)); raise(); sfx('rise',.6,.5);
     const line=(sx,sy,sz)=>GFX.pt({x:sx,y:sy,z:sz,tx:x,ty:y,tz:R*.5,pull:rand(4,6),vx:-(sy-y)/FSY*1.6,vy:(sx-x)*FSY*1.6,life:rand(.35,.55),s:rand(2.5,4.5),m:3,len:.09,c:GFX.rgb(Math.random()<.35?'#ffffff':GRAV.s),c2:GRAV.b,L:3});
-    V.zones.push({x,y,r:R,life:2.5,tick:.12,fx:wellFx(x,y,R,2.5),fn:(e)=>{ e.pull={x,y,s:pull}; line(e.x,e.y,e.h*.6); if(Math.random()<.4){ hit(e,d,{kb:0,stun:.15,dir:fdir(x-e.x,y-e.y),push:150,up:500}); K.mark(e,'shock',{dur:.5,pal:GRAV}); } },
+    RPG.sv.addZone({x,y,r:R,life:2.5,tick:.12,fx:wellFx(x,y,R,2.5),fn:(e)=>{ e.pull={x,y,s:pull}; line(e.x,e.y,e.h*.6); if(Math.random()<.4){ hit(e,d,{kb:0,stun:.15,dir:fdir(x-e.x,y-e.y),push:150,up:500}); K.mark(e,'shock',{dur:.5,pal:GRAV}); } },
       onTick:()=>{ for(let i=0;i<3;i++){ const a=rand(0,TAU), r=rand(R*.8,R*1.25); line(x+Math.cos(a)*r,y+Math.sin(a)*r*FSY,rand(0,160)); } },
       // it gives it all back: the star bursts where it hung - a ball of dark plasma, splinters of floor and a hard ring thrown out, every
       // body inside lifted and thrown clear, and a cracked floor that stays lit and cools after
@@ -407,7 +407,7 @@ const SKILL={
   mg_field:{fn(id){ const R=EVO(id)?470:380; if(V.zones.some(z=>z.field)||!nearest(1300)) return false; const d=D(id); raise(); sfx('thunder',.4);
     const v={x:pl.x,y:pl.gy}; let na=0, web=[];
     { const tp=tip(); K.flare(tp.x,tp.y,tp.z,{pal:ARC,s:110,dur:.16,gain:2.4}); bolts([{a:{x:tp.x,y:tp.y,z:tp.z},b:{x:pl.x,y:pl.gy,z:4}}],{pal:ARC,w:60,grow:.04,hold:.06,fade:.14,n:7,jit:.08,fork:0}); ring1(pl.x,pl.gy,R,{dur:.24,gain:1.3}); }
-    V.zones.push({field:true,follow:true,r:R,life:5,tick:.4,fx:wardFx(v,R,5),v,h:0,fn:e=>{ const dir=fdir(e.x-v.x,e.y-v.y); K.mark(e,'shock',{dur:.6,pal:ARC});
+    RPG.sv.addZone({field:true,follow:true,r:R,life:5,tick:.4,fx:wardFx(v,R,5),v,h:0,fn:e=>{ const dir=fdir(e.x-v.x,e.y-v.y); K.mark(e,'shock',{dur:.6,pal:ARC});
         if(na++<5) web.push({a:{x:v.x,y:v.y,z:6},b:{x:e.x,y:e.y,z:e.h*.4+e.z},w:66}); if(na<=2) K.ehit(e,{pal:ARC,pw:.6,dir,ring:0,light:0}); else hitFx(e,C2,.9);
         hit(e,d,{kb:0,push:130,up:500,stun:.25,sx:v.x,sy:v.y}); },
       onTick:z=>{ sfx('thunder',.12); v.beat=RT;
@@ -415,11 +415,11 @@ const SKILL={
         { const a0=rand(0,TAU), ns=Math.max(3,6-web.length); for(let j=0;j<ns;j++){ const a=a0+(j+rand(-.3,.3))/ns*TAU; web.push({a:{x:v.x,y:v.y,z:6},b:{x:v.x+Math.cos(a)*R*.97,y:v.y+Math.sin(a)*R*.97*FSY,z:30},w:38}); }
           bolts(web,{pal:ARC,w:40,grow:.05,hold:.07,fade:.2,n:11,jit:.1,fork:1,flat:1,taper:.6,halo:1.5}); web=[]; }
         // nothing inside this beat: the field reaches out once to the nearest body beyond its wall
-        if(!na){ const o=V.en.filter(e=>!e.dead&&Math.hypot(e.x-v.x,(e.y-v.y)/FSY)<R*2).sort((a,b)=>Math.hypot(a.x-v.x,a.y-v.y)-Math.hypot(b.x-v.x,b.y-v.y))[0];
+        if(!na){ const o=V.en.filter(e=>!e.dead&&X.canTarget(e)&&Math.hypot(e.x-v.x,(e.y-v.y)/FSY)<R*2).sort((a,b)=>Math.hypot(a.x-v.x,a.y-v.y)-Math.hypot(b.x-v.x,b.y-v.y))[0];
           if(o){ bolts([{a:{x:v.x,y:v.y,z:6},b:{x:o.x,y:o.y,z:o.h*.4+o.z}}],{pal:ARC,w:60,grow:.05,hold:.07,fade:.2,n:13,jit:.08,fork:1,flat:1,taper:.7}); K.ehit(o,{pal:ARC,pw:.7,dir:fdir(o.x-v.x,o.y-v.y),ring:0,light:0}); K.mark(o,'shock',{dur:.6,pal:ARC}); hit(o,d*.5,{kb:0,push:110,stun:.2,sx:v.x,sy:v.y}); } }
         na=0;
         // evolved: a bolt out of the sky on one of those inside
-        if(EVO(id)){ const T=V.en.filter(e=>!e.dead&&Math.hypot(e.x-z.x,(e.y-z.y)/FSY)<R), e=T[(Math.random()*T.length)|0]; if(e){ const kn={x:e.x,y:e.y,z:440}; knotFx(kn,.14,0); after(.1,()=>{ if(e.dead) return; bolts([{a:kn,b:{x:e.x,y:e.y,z:e.h*.4+e.z}}],{pal:ARC,w:80,grow:.035,hold:.08,fade:.2,n:11,jit:.12,fork:1,taper:.8,halo:1.35}); ground(e,ARC,.8); hit(e,d*2,{kb:0,up:900,stun:.3}); }); } } },
+        if(EVO(id)){ const T=V.en.filter(e=>!e.dead&&X.canTarget(e)&&Math.hypot(e.x-z.x,(e.y-z.y)/FSY)<R), e=T[(Math.random()*T.length)|0]; if(e){ const kn={x:e.x,y:e.y,z:440}; knotFx(kn,.14,0); after(.1,()=>{ if(e.dead) return; bolts([{a:kn,b:{x:e.x,y:e.y,z:e.h*.4+e.z}}],{pal:ARC,w:80,grow:.035,hold:.08,fade:.2,n:11,jit:.12,fork:1,taper:.8,halo:1.35}); ground(e,ARC,.8); hit(e,d*2,{kb:0,up:900,stun:.3}); }); } } },
       // it is let go: the wall's charge runs back over the stone to the middle and out again as one ring, then the stone is left scored
       onEnd:z=>{ const L=[], a0=rand(0,TAU); for(let j=0;j<7;j++){ const a=a0+(j+rand(-.3,.3))/7*TAU; L.push({a:{x:z.x+Math.cos(a)*R,y:z.y+Math.sin(a)*R*FSY,z:30},b:{x:z.x,y:z.y,z:6}}); }
         bolts(L,{pal:ARC,w:44,grow:.06,hold:.06,fade:.22,n:11,jit:.1,fork:1,flat:1,taper:.5}); ring1(z.x,z.y,R*1.15,{dur:.34,gain:1.3}); K.cool(z.x,z.y,{kind:'crack',r:R*.8,pal:ARC,life:1.6,hot:.6,light:0,shed:0}); GFX.light(z.x,z.y,R*2,ARC.l,.9,.3,{z:80}); }}); }},
@@ -1330,7 +1330,7 @@ function ultIce(id){ ultStart(id); if(F&&F.prepDeep) F.prepDeep(); const Cn=X.ci
     const k3=GFX.light(bx,by+40,900,'#bfe8ff',.01,.3,{hold:TC-2.2,z:700}); GFX.add(TC-2.2,(k,t)=>{ const T=t+2.2, p=Math.pow(k,1.6); k3.a=.05+.75*p*(.65+.35*Math.sin(T*T*6)); k3.r=900+1100*p; },2.2); }
   // ice on a body: stage 1 a spike at the feet, 2 to the waist, 3 a crystal closed round it, well over its head (held). The first 26 get the
   // mesh, everyone the colour.
-  const frost=(e,n)=>{ if(e.dead) return; let c=st.enc.get(e); if(!c){ c={e,n:0,k0:0,v:st.enc.size%4,rz:rand(0,TAU),ry:rand(-.2,.2),sd:e.x<x0?-1:1,mesh:(!e.d.boss&&st.nm<18)?(st.nm++,1):0,i:st.enc.size}; st.enc.set(e,c); }
+  const frost=(e,n)=>{ if(e.dead||!X.canTarget(e)) return; let c=st.enc.get(e); if(!c){ c={e,n:0,k0:0,v:st.enc.size%4,rz:rand(0,TAU),ry:rand(-.2,.2),sd:e.x<x0?-1:1,mesh:(!e.d.boss&&st.nm<18)?(st.nm++,1):0,i:st.enc.size}; st.enc.set(e,c); }
     const n1=Math.min(3,n||c.n+1); if(n1<=c.n) return; c.n=n1; c.k0=now(); e.mkC='#a8ecff'; e.mkT=RT+(TC-now())+.25; e.slowT=Math.max(e.slowT||0,TC-now()+.3);
     if(c.n>=3) e.stun=Math.max(e.stun,TC-now()+.15); else if(c.n===2) e.stun=Math.max(e.stun,.4);
     if(c.mesh){ K.sparks(e.x,e.y,e.h*.3,{pal:ICE,n:c.n>=3?8:4,sp:[150,520],up:460,life:[.15,.35]}); if(c.n>=3) chips(e.x,e.y,10,3,360,520); } else if(st.fx++%3===0) hitFx(e,ICE.b,.6); };
@@ -1426,7 +1426,7 @@ function ultIce(id){ ultStart(id); if(F&&F.prepDeep) F.prepDeep(); const Cn=X.ci
     K.sparks(bx,by,500,{pal:ICE,n:50,sp:[700,2800],up:1800,life:[.3,.9]}); K.dust(bx,by,{n:12,r:300,sp:[600,1500],a:.4,c:'#4c6c8c'}); chips(bx,by,500,26,2200,1700,1.6);
     for(const c of F0){ chips(c.x,c.y,c.h*.4,3,600,800); }
     // the break reaches each body as it passes: the shell bursts off it (blocks of it tumble away), it is thrown outward; the kill wave follows
-    const hit=(e,j)=>{ if(st.hit.has(e)||e.dead) return; st.hit.add(e); const c=st.enc.get(e);
+    const hit=(e,j)=>{ if(st.hit.has(e)||e.dead||!X.canTarget(e)) return; st.hit.add(e); const c=st.enc.get(e);
       if(c&&c.mesh){ chips(e.x,e.y,e.h*.5,j<16?9:5,900,1000,1.9); K.sparks(e.x,e.y,e.h*.5,{pal:ICE,n:j<16?8:4,sp:[300,1200],up:800,life:[.15,.4]}); if(j<2&&dB(e.x,e.y)<hw*.7) K.flare(e.x,e.y,e.h*.7,{pal:ICE,s:130,dur:.12,gain:1.6});
         if(j<3) K.chunks(e.x,e.y,{n:2,kind:'iceshard',s:[44,76],sp:[320,760],up:1150,life:1.05,pal:ICE}); } else if(j%3===0) hitFx(e,ICM.m,1);
       if(j<2) K.ehit(e,{pal:ICE,pw:1.3,dir:Math.atan2((e.y-by)/FSY,e.x-bx)});

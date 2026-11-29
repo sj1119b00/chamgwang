@@ -107,7 +107,7 @@ function pop(x,y,r,p=copper,heavy=false){
   });
 }
 function hurtArea(x,y,r,d,p,opts){X.inCircle(x,y,r,e=>hit(e,d,p,{sx:x,sy:y,...opts}));}
-function targetList(r){return V.en.filter(e=>!e.dead&&Math.hypot(e.x-pl.x,(e.y-pl.gy)/.76)<r).sort((a,b)=>Math.hypot(a.x-pl.x,a.y-pl.gy)-Math.hypot(b.x-pl.x,b.y-pl.gy));}
+function targetList(r){return V.en.filter(e=>!e.dead&&X.canTarget(e)&&Math.hypot(e.x-pl.x,(e.y-pl.gy)/.76)<r).sort((a,b)=>Math.hypot(a.x-pl.x,a.y-pl.gy)-Math.hypot(b.x-pl.x,b.y-pl.gy));}
 // a: launch point {x,y,z}; b: floor point. The casing is drawn on the canvas, its smoke is a ribbon written along the same arc.
 function shell(a,b,height,p,s,travel,land){
   const arc=k=>({x:mix(a.x,b.x,k),y:mix(a.y,b.y,k),z:(a.z||0)*(1-k)+Math.sin(Math.PI*k)*height});
@@ -135,7 +135,7 @@ function basic(){const e=X.nearest(840);if(!e)return false;const a=fireAt(e,copp
 }
 skill('gn_burst','점화 삼점사',1,4.1,960,'한 적에게 짧게 끊어 쏜다. 세 번째 탄이 적의 발밑에서 터진다.','마지막 탄이 더 넓게 터진다.',id=>{
   const first=X.nearest(940);if(!first)return false;const d=power(id),r=evolve(id)?260:153;
-  [0,.13,.31].forEach((t,i)=>after(t,()=>{const e=first.dead?X.nearest(940):first;if(!e)return;
+  [0,.13,.31].forEach((t,i)=>after(t,()=>{const e=first.dead||!X.canTarget(first)?X.nearest(940):first;if(!e)return;
     const last=i===2,a=fireAt(e,last?copper:glass,last?60:36,last?240:150);
     if(last){pop(e.x,e.y,r,copper);hurtArea(e.x,e.y,r,d,copper,{push:240,up:800});X.sfx('boom',.7,.4);kick(.3,.035);}
     else blow(e,d*.63,glass,a,.85);
@@ -144,9 +144,9 @@ skill('gn_burst','점화 삼점사',1,4.1,960,'한 적에게 짧게 끊어 쏜�
 });
 skill('gn_bank','도탄 왈츠',1,5.3,1260,'은탄이 가까운 적들 사이를 지그재그로 튕긴다.','두 번 더 튕기고 마지막 적을 기절시킨다.',id=>{
   const start=X.nearest(840);if(!start)return false;const d=power(id),n=evolve(id)?6:4, seen=new Set();
-  function hop(e,i,a){if(e.dead)return;seen.add(e);
+  function hop(e,i,a){if(e.dead||!X.canTarget(e))return;seen.add(e);
     let dest=null,best=650;
-    if(i+1<n)for(const t of V.en){if(t.dead||seen.has(t))continue;const l=Math.hypot(t.x-e.x,(t.y-e.y)/.76);if(l<best){best=l;dest=t;}}
+    if(i+1<n)for(const t of V.en){if(t.dead||!X.canTarget(t)||seen.has(t))continue;const l=Math.hypot(t.x-e.x,(t.y-e.y)/.76);if(l<best){best=l;dest=t;}}
     const c=chest(e);
     K.sparks(c.x,c.y,c.z,{pal:glass,n:6,sp:[300,950],up:520,life:[.1,.3]});GFX.light(e.x,e.y,320,glass.l,.55,.15,{z:c.z});
     if(!dest){K.shock(e.x,e.y,{r:240,dur:.3,pal:glass,dust:2,light:0,gain:.7});blow(e,d,glass,a,1.5,{stun:.5,push:260});kick(.2,.03);return;}

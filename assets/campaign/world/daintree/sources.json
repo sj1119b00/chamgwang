@@ -1,0 +1,23 @@
+{
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license",
+  "source": "https://polyhaven.com/a/island_tree_01",
+  "assets": {
+    "canopy.glb": "Decimated photogrammetric tree with trunk, branches and leaves.",
+    "canopy-distance.glb": "Geometry-only trunk and branches for smaller screen sizes. Built with art-source/environment/reclaim_canopy_lod.py.",
+    "broadleaf.webp": "Alpha-tested foliage spray assembled from leaves in the source specimen."
+  },
+  "conversion": "art-source/environment/daintree_scans.py",
+  "additionalAssets": {
+    "riverstones.glb": {
+      "license": "CC0-1.0",
+      "sources": ["https://polyhaven.com/a/namaqualand_boulder_02", "https://polyhaven.com/a/namaqualand_boulder_05"],
+      "conversion": "art-source/environment/reclaim_riverstones.py",
+      "description": "Geometry-only talus and scree variants of the existing rock scans, finished with the wetland masonry material."
+    },
+    "reclaim-headworks.glb": {
+      "source": "art-source/environment/reclaim_headworks.py",
+      "description": "Project-authored figs and spillway housings with a shared baked material and two geometric detail levels."
+    }
+  }
+}

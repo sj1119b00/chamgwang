@@ -68,6 +68,7 @@ if(typeof window!=='undefined'&&window.RPG){
   const footArt=k=>{ const m=k&&PF.art.img(k)&&PF.art.meta(k); return m&&m.foot?m:null; };
   function solids(){ if(!R.cur||!R.cur.solid) return false;
     if(solVer!==PF.art.ver){ solVer=PF.art.ver; solList=null; solProps=[];
+      for(const [,x,y,rx,ry] of R.cur.worldScene?.fixtures||[])solProps.push(bx([[x-rx,y-ry],[x+rx,y-ry],[x+rx,y+ry],[x-rx,y+ry]]));
       for(const p of props){ const m=p.art&&footArt(p.art); p.foot=m?polys(m.foot,p.x,p.y,pw(p),p.h,p.flip):p.base?[ring(p.x,p.y-p.base*.36,p.base,FSY*.57,8)]:null; if(p.foot) for(const P of p.foot) solProps.push(bx(P)); } }
     const L=PF.spots.list;
     if(L!==solList){ solList=L; solSpots=[]; spotFoot.clear();
@@ -107,7 +108,9 @@ if(typeof window!=='undefined'&&window.RPG){
   // 방을 끈다. run은 건드리지 않는다(다시 들어올 때 새 run이 이미 걸려 있다).
   // 수정은 들어오기 전 값으로 돌리되, 들어올 때 그림이 아직 받아지는 중이었으면(그 뒤 onload가 켠 값을 방이 매 화면 껐다) 그림이 다 받아졌는지로 돌린다
   const crysLoaded=()=>{ const im=SPR.crystal.im; return !!(im&&im.complete&&im.naturalWidth); };
-  function off(){ if(!R.cur) return; const oo=o; document.body.classList.remove('pf-'+R.cur.id); G.frame.townDash=null; R.cur=null; o=null; boss=null; PF.spots.clear(); if(SPR.crystal) SPR.crystal.ok=crys0||crysLoaded(); if(oo&&oo.onLeave) oo.onLeave(); }
+  function off(){ if(!R.cur) return; const oo=o;
+    if(R.nativeMap){PF.worldView?.releaseMap(R.nativeMap);R.nativeMap=null;}
+    document.body.classList.remove('pf-'+R.cur.id); G.frame.townDash=null; R.cur=null; o=null; boss=null; PF.spots.clear(); if(SPR.crystal) SPR.crystal.ok=crys0||crysLoaded(); if(oo&&oo.onLeave) oo.onLeave(); }
   R.enter=function(def,opts){
     off();
     G.frame.townDash=def.id==='town'||def.id==='village'?townDash:null;
@@ -121,6 +124,7 @@ if(typeof window!=='undefined'&&window.RPG){
     pl.x=pl.home=keepX=st.x; pl.gy=st.y; cloth();
     cam.x=cam.fx=pl.x; cam.y=cam.fy=pl.gy-X.BODY*.6;
     R.cur=def; o=opts; run=G.frame.run; cleared=false;
+    R.nativeMap=PF.roomScene?.create(def)||null;
     props=(def.props||[]).map(p=>({...p,prop:true,im:p.art?null:(G.dun.propImage?.(p.img)||img(p.img))}));
     // 지도 가장자리의 어둠에 걸친 소품은 바닥과 같은 만큼 어둡게: 그림 바닥(dB)과 꼭대기(dT)의 어둡기(dim과 겹친다, 0.05 단위)
     for(const p of props){ const D=p.dim||0, q=v=>Math.round(v*20)/20; p.dB=q(1-(1-D)*(1-edgeA(def,p.x,p.y))); p.dT=q(1-(1-D)*(1-edgeA(def,p.x,p.y-p.h))); }
@@ -152,7 +156,9 @@ if(typeof window!=='undefined'&&window.RPG){
     const def=R.cur; let c=clamp(def,pl.x,pl.gy); pl.x=c.x; pl.gy=c.y;
     if(solids()){ const L=nearFeet(pl.x,pl.gy,HERO_R+12); if(L.length){ c=push(L,pl.x,pl.gy,HERO_R,FSY); c=clamp(def,c.x,c.y); pl.x=c.x; pl.gy=c.y; } }
     keepX=pl.x;
-    for(const e of V.en){ if(e.dead) continue; c=clamp(def,e.x,e.y); e.x=c.x; e.y=c.y; }
+    for(const e of V.en){ if(e.dead) continue; c=clamp(def,e.x,e.y);
+      if(def.worldScene?.fixtures){const r=e.d?.r||24;c=push(nearFeet(c.x,c.y,r+12),c.x,c.y,r,FSY);c=clamp(def,c.x,c.y);}
+      e.x=c.x; e.y=c.y; }
     if(boss&&boss.dead&&!cleared){ cleared=true; if(o.onClear) o.onClear(); } };
   // index.html의 resize()는 영웅을 화면 왼쪽(pl.home)으로, 카메라를 화면 가운데로 옮긴다(폰 회전, heat.js·엔진의 해상도 조절).
   // 방에서는 제자리에 둔다. 엔진은 resize를 이벤트로도(처음 등록한 함수 그대로) 전역 이름으로도 부르므로 둘 다 받는다
@@ -262,6 +268,11 @@ if(typeof window!=='undefined'&&window.RPG){
     ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
     return true; }
   function floor(){ const d=R.cur, c=d.accent||'#7FF3FF', {hw,hh}=X.view(), F=FADE;
+    const native=R.nativeMap;
+    if(native){
+      native.terrainVisible=!!PF.worldView?.draw(ctx,native,{hw,hh,referenceHeight:native.terrain.height(pl.x,pl.gy)});
+      if(native.terrainVisible)return;
+    }
     const X0=cam.x-hw-400, X1=cam.x+hw+400, Y0=cam.y-hh-400, Y1=cam.y+hh+400;
     if(!(d.floorArt&&artFloor(d,X0,Y0,X1,Y1))&&floorIm&&floorIm.naturalWidth){ if(!floorPat){ floorPat=ctx.createPattern(floorIm,'repeat'); floorPat.setTransform(new DOMMatrix().scale(1,FSY)); } ctx.fillStyle=floorPat; ctx.fillRect(0,0,d.w,d.h); }
     const surveyed=(d.id==='village'||d.id==='town')&&PF.atlasTerrain;
@@ -295,7 +306,7 @@ if(typeof window!=='undefined'&&window.RPG){
   // 항목은 [그리는 차례 y, 소품이나 지점]. 발자리가 있는 방이면 차례는 sortY(영웅 x에서의 앞쪽 가장자리)
   const vis=[]; let vi=0;
   function visible(){ vis.length=0; const {hw,hh}=X.view(), sol=solids();
-    for(const p of props){ const w=pw(p); if(p.x+w<cam.x-hw-200||p.x-w>cam.x+hw+200||p.y<cam.y-hh-200||p.y-p.h>cam.y+hh+200) continue; p.sy=sol?sortY(p.foot,p.y):p.y; vis.push([p.sy,p]); }
+    if(!R.nativeMap?.terrainVisible)for(const p of props){ const w=pw(p); if(p.x+w<cam.x-hw-200||p.x-w>cam.x+hw+200||p.y<cam.y-hh-200||p.y-p.h>cam.y+hh+200) continue; p.sy=sol?sortY(p.foot,p.y):p.y; vis.push([p.sy,p]); }
     for(const s of PF.spots.list) vis.push([sol?sortY(spotFoot.get(s),s.y):s.y,s]);
     vis.sort((a,b)=>a[0]-b[0]); vi=0; }
   function drawUpTo(y){ while(vi<vis.length&&vis[vi][0]<y){ const q=vis[vi++][1]; if(q.prop) drawProp(q); else PF.spots.draw(q); } }

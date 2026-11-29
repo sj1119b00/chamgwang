@@ -12,7 +12,15 @@ const frameAsset=file=>'frame/'+file+(version?'?v='+encodeURIComponent(version):
 // 스타일은 save보다 먼저 넣고, heat.js는 index.html이 이 파일 다음 줄에서 붙인다.
 const FILES=['save','economy','bestiary','ultimate','combat-sound','place','win','art','spots','room','data/town','town','field','data/kings','royal-effects','king','data/continent-7','data/continent-1','data/campaign','data/episodes','story','data/secrets','secret','data/dps','data/classes','data/clscal','balance','ads','challenge','maps/regions',...Array.from({length:8},(_,no)=>['village','field','boss'].map(kind=>'maps/'+no+'-'+kind)).flat(),'maps/scenery','village','continent','road','data/lore','data/quests','quest','side','data/world','maps/australia','map','minimap','combat-hud','defeat','admin'];
 FILES.splice(FILES.indexOf('bestiary')+1,0,'figures');
-FILES.push('raid-encounter','raid-art','raid');
+FILES.splice(FILES.indexOf('room'),0,'maps/room-scene');
+FILES.splice(FILES.indexOf('map'),0,'maps/field-survey');
+FILES.splice(FILES.indexOf('maps/regions')+1,0,'maps/anarchy-foundry-survey','maps/witness-cloister');
+FILES.splice(FILES.indexOf('maps/regions')+1,0,'maps/galleries','maps/intake-survey','maps/walkway-nav','maps/research-decks','maps/receiving-hall-survey','maps/dispatch-hall','maps/dispatch-service','maps/merchant-quarter','maps/floodplain-outfall','maps/floodplain-survey','maps/terrain','data/exploration','maps/mine-guide','maps/tram-letter','maps/exploration');
+FILES.push('maps/hazards','maps/civic-rail','maps/elevated-transit','maps/avon-last-service','maps/relay-circuit','maps/phase-bridge','world-view');
+FILES.push('maps/service-machines','maps/guild-lift','maps/quay-passage','maps/intake-circuit','maps/floodplain-traffic','maps/floodplain-root','raid-encounter','raid-art','raid');
+FILES.push('maps/anarchy-foundry');
+FILES.push('maps/credit-berth','maps/avon-storm-hatch');
+FILES.splice(FILES.indexOf('maps/terrain'),0,'maps/avon-storm-survey');
 // frame 파일들이 쓰는 게임 쪽 값: rpg.js(RPG.api)·surv.js(RPG.sv)·hub.js(RPG.hub)·dun.js(RPG.dun)의 내보내기 줄과 RPG의 갈고리.
 // 이 줄들은 다른 작업이 고치므로 하나라도 빠지면 frame을 켜지 않는다(켜 두면 사냥터를 떠날 때·파일을 붙일 때 오류가 난다).
 // dun.result는 frame이 직접 부르지 않지만 hub.js settle이 정산 몫을 따로 받지 않을 때 부른다.
@@ -32,10 +40,6 @@ const wall=document.createElement('div'), menu=RPG.api&&RPG.api.menuEl;
 wall.id='pfwait'; wall.style.cssText='position:fixed;inset:0;z-index:2147483647;touch-action:none';
 document.body.appendChild(wall);
 if(menu) menu.inert=true;
-// 게임 파일이 끝내 다 뜨지 않으면(dun.js 실패 등) 이 시간 뒤 막기를 풀고 옛 저장 방식으로 둔다. 시험에서는 주소의 pfwait=밀리초로 줄인다
-const T0=performance.now(), requestedWait=+new URLSearchParams(location.search).get('pfwait'), LIMIT=requestedWait||20000;
-let loadedAt=document.readyState==='complete'?T0:null;
-addEventListener('load',()=>{loadedAt=performance.now();},{once:true});
 // 막기를 풀고, frame을 켜지 못했으면(cause: 까닭) 저장을 정한다. 새 저장(prometheus_save_v1)이 이미 있으면 옛 두 키의 멈춘 진행에 저장을 돌리지 않는다:
 // 저장을 끈 채 두고 화면에 새로 고침을 알린다. 새 저장이 없으면 옛 저장 방식으로 둔다
 function ready(cause){
@@ -55,15 +59,48 @@ function notice(){ const n=document.createElement('div'); n.id='pfnotice'; n.set
     'font:600 13px/1.4 "Noto Sans KR","Malgun Gothic",sans-serif;color:#E4FBFF;text-align:center;text-shadow:0 0 6px rgba(127,243,255,.6);'+
     'background:linear-gradient(170deg,rgba(16,30,32,.86),rgba(6,13,14,.9));border:1px solid rgba(127,243,255,.5);box-shadow:0 0 14px rgba(127,243,255,.28),inset 0 0 12px rgba(127,243,255,.1)';
   document.body.appendChild(n); }
-(function boot(){
-  if(!(RPG.sv&&RPG.hub&&RPG.dun)){
-    const now=performance.now();
-    const waiting=requestedWait?now-T0<LIMIT:loadedAt==null?now-T0<120000:now-loadedAt<LIMIT;
-    if(waiting) return setTimeout(boot,120);
-    return ready('게임 파일이 '+LIMIT+'ms 안에 다 뜨지 않았다');
+(function waitForEngine(){
+  // The parser starts surv → hub → dun. Each script appends the next one before its load event.
+  // A slow download or a long main-thread task can delay this chain by minutes on a cold device.
+  const required=new Map([['surv.js','sv'],['hub.js','hub'],['dun.js','dun']]);
+  const deadline=Number(new URLSearchParams(location.search).get('pfwait'));
+  let timer;
+  function stopListening(){
+    document.removeEventListener('load',check,{capture:true});
+    document.removeEventListener('error',check,{capture:true});
+    window.removeEventListener('load',check);
+    clearTimeout(timer);
   }
-  // A saved character can belong to an authored pack. Restore only once all packs are installed.
-  RPG.contentReady.then(startFrame,()=>wall.remove());
+  function check(event){
+    if(RPG.sv&&RPG.hub&&RPG.dun){
+      stopListening();
+      // A saved character can belong to an authored pack. Restore only once all packs are installed.
+      RPG.contentReady.then(startFrame,()=>{wall.remove(); if(menu) menu.inert=false;});
+      return;
+    }
+    if(deadline>0) return; // A caller can explicitly bound its startup attempt.
+    const src=event?.target?.tagName==='SCRIPT'&&event.target.src;
+    const file=src&&new URL(src,document.baseURI).pathname.split('/').pop();
+    if(file&&required.has(file)&&!RPG[required.get(file)]){
+      stopListening();
+      return ready('게임 파일을 준비하지 못했다('+file+')');
+    }
+    // Also catch a failed script whose error event preceded this loader. Window load waits
+    // for the dynamically inserted classic scripts above, including their descendants.
+    if(!src&&document.readyState==='complete'){
+      stopListening();
+      const absent=[...required].filter(([,key])=>!RPG[key]).map(([name])=>name);
+      ready('게임 파일을 준비하지 못했다('+absent.join(', ')+')');
+    }
+  }
+  document.addEventListener('load',check,{capture:true});
+  document.addEventListener('error',check,{capture:true});
+  window.addEventListener('load',check);
+  if(deadline>0) timer=setTimeout(()=>{
+    stopListening();
+    ready('게임 파일이 '+deadline+'ms 안에 다 뜨지 않았다');
+  },deadline);
+  check();
 })();
 function startFrame(){
   const miss=missing();

@@ -220,10 +220,11 @@ K.ray=(x,y,z,dir,o={})=>{ const h={x,y,z:z??110,dir:dir||0,len:o.len||1400,w:o.w
 
 // ---------------------------------------------------------------- what a blow does to an enemy
 let kf=-1, kn=0;
+const canTarget=e=>window.RPG?.sv?.canTarget?.(e)??true;
 // KNOCK: throw an enemy back (and up) so it reads: it slides `dist` world units away from a point (or along dir), tumbles in the air if `up`,
 //  is stunned while it travels, drags dust behind it. Heavy enemies take a third, the boss does not move.
 //  o: {from:[x,y] | dir (floor angle), dist (default 220; 120 a shove, 300 a blow, 500+ sent flying), up (launch speed: 900 a hop, 1500 = 1.5 bodies high, 2200 high), stun, fx:0}
-K.knock=(e,o={})=>{ if(!e||e.dead) return; const D=e.d, wt=D.boss?0:D.heavy?.35:1; let ux, uy;
+K.knock=(e,o={})=>{ if(!e||e.dead||!canTarget(e)) return; const D=e.d, wt=D.boss?0:D.heavy?.35:1; let ux, uy;
   if(o.dir!=null){ ux=Math.cos(o.dir); uy=Math.sin(o.dir)*FSY; } else { const f=o.from||[pl.x,pl.gy], dx=e.x-f[0], dy=e.y-f[1], l=Math.hypot(dx,dy)||1; ux=dx/l; uy=dy/l; }
   const dist=(o.dist??220)*wt; e.kx+=ux*dist*8; e.ky+=uy*dist*8; e.hdx=ux; e.hitT=RT; e.flash=1;
   if(o.up&&wt) e.vz=Math.max(e.vz,o.up*(D.heavy?.6:1));
@@ -234,7 +235,7 @@ K.knock=(e,o={})=>{ if(!e||e.dead) return; const D=e.d, wt=D.boss?0:D.heavy?.35:
 // EHIT: the mark of a real blow on an enemy, sized to be read on a small body: a white-hot star on it, a streak through it along the blow,
 //  a ring snapping out over the floor under it, sparks thrown the way the blow went. Use it for a skill's main hits (K3.hit stays for small ticks).
 //  o: {pal | c ('#rrggbb'), pw (1 = normal, 1.6 = heavy), dir (floor angle of the blow; default away from the hero), ring:0, light:1}
-K.ehit=(e,o={})=>{ if(!e||!F.on) return; const m=m8(), P=o.c?K.hpal(o.c):pal(o.pal), C=col(P), pw=o.pw||1, s=Math.max(125,e.h*.82)*pw, x=e.x, y=e.y, z=e.h*.5+e.z, dir=o.dir??Math.atan2((e.y-pl.gy)/FSY,e.x-pl.x), rot=R(0,TAU_), sa=Math.atan2(-Math.sin(dir)*FSY,Math.cos(dir)), CW={cA:P.b,cB:P.m,cM:P.h,cC:'#ffffff'};
+K.ehit=(e,o={})=>{ if(!e||!F.on||!canTarget(e)) return; const m=m8(), P=o.c?K.hpal(o.c):pal(o.pal), C=col(P), pw=o.pw||1, s=Math.max(125,e.h*.82)*pw, x=e.x, y=e.y, z=e.h*.5+e.z, dir=o.dir??Math.atan2((e.y-pl.gy)/FSY,e.x-pl.x), rot=R(0,TAU_), sa=Math.atan2(-Math.sin(dir)*FSY,Math.cos(dir)), CW={cA:P.b,cB:P.m,cM:P.h,cC:'#ffffff'};
   e.flash=1; e.hitT=RT; e.hdx=Math.cos(dir);
   GFX.add(.2,k=>{ const ee=eo5(k), a=1-k*k;
     if(o.ring!==0&&e.z<60){ const r=s*(.5+1.5*ee); F.ring(m.ring,x,y,r*.78,r,{...C,a:a*.8,gain:2}); }
@@ -254,14 +255,14 @@ const MST={}; let MKL=[];
 function gst(tex,P,L=3){ const key=tex+P.b+P.h; let s=MST[key]; if(!s) s=MST[key]=GFX.st(tex?15:8,'add',{t:tex?GFX.img(tex).im:null,uv01:!!tex,c2:rgb(P.b),c3:rgb(P.h),L}); return s; }
 ['fx3_fire','v3_arc_h','v3_frost_ring','fx_circle_seal','v3_circ_blade'].forEach(n=>GFX.img(n));
 const ST8=GFX.st(8,'add',{L:2}), ST2={};
-K.mark=(e,kind,o={})=>{ if(!e||e.dead) return null; const D=MKD[kind]||MKD.seal; e.mk=e.mk||{}; let h=e.mk[kind]; const dur=o.dur??3;
+K.mark=(e,kind,o={})=>{ if(!e||e.dead||!canTarget(e)) return null; const D=MKD[kind]||MKD.seal; e.mk=e.mk||{}; let h=e.mk[kind]; const dur=o.dur??3;
   if(h&&h.live()){ h.t1=RT+dur; h.n=Math.min(o.max||h.max||1,h.n+1); h.kick=RT; e.mkT=h.t1; return h; }
   const P=pal(o.pal||D.pal), sd=R(0,9), s=o.s||1, tint=o.pal?pal(o.pal).l:D.c;
   h=e.mk[kind]={e,kind,n:1,max:o.max||1,t0:RT,t1:RT+dur,kick:RT,dead:false,P,fx:null,
     live(){ return !h.dead&&!e.dead&&RT<h.t1; },
     end(){ if(h.dead) return; h.dead=true; h.t1=Math.min(h.t1,RT); if(h.fx) h.fx.dead=true; if(e.mkC===tint) e.mkT=0; if(o.onEnd) o.onEnd(e,h); },
     // set it off: o {pw (extra size), quiet:1 (flash only, for the far end of a mass detonation)}
-    pop(q={}){ if(h.dead) return e; const pw=(q.pw||1)*(1+.25*(h.n-1)), R0=Math.max(e.d.r*1.9,105)*s; h.end(); if(e.dead||!F.on) return e;
+    pop(q={}){ if(h.dead||!canTarget(e)) return e; const pw=(q.pw||1)*(1+.25*(h.n-1)), R0=Math.max(e.d.r*1.9,105)*s; h.end(); if(e.dead||!F.on) return e;
       K.ehit(e,{pal:P,pw:1.25*pw,ring:0,light:!q.quiet}); if(q.quiet) return e;
       K.art(e.x,e.y,{tex:kind==='frost'?'v3_frost_ring':K.btex(),s:R0*2*pw,z:e.z+e.h*.1,dur:.26,pal:P,gain:.9,hold:.3,s0:.5,rot:R(0,TAU_),floor:kind==='frost'});
       K.shock(e.x,e.y,{r:R0*3*pw,dur:.32,pal:P,dust:0,light:0,painted:0});
@@ -298,7 +299,7 @@ K.mark=(e,kind,o={})=>{ if(!e||e.dead) return null; const D=MKD[kind]||MKD.seal;
 // the live mark of a kind on an enemy (or null)
 K.marked=(e,kind)=>{ const h=e&&e.mk&&e.mk[kind]; return h&&h.live()?h:null; };
 // set off every live mark of a kind, nearest the hero first: fn(e,h) is called for each (do the damage there). Only the first `full` get the whole burst.
-K.popAll=(kind,fn,o={})=>{ const L=RPG.surv.en.filter(e=>!e.dead&&K.marked(e,kind)).sort((a,b)=>Math.hypot(a.x-pl.x,a.y-pl.gy)-Math.hypot(b.x-pl.x,b.y-pl.gy)); let i=0;
+K.popAll=(kind,fn,o={})=>{ const L=RPG.surv.en.filter(e=>!e.dead&&canTarget(e)&&K.marked(e,kind)).sort((a,b)=>Math.hypot(a.x-pl.x,a.y-pl.gy)-Math.hypot(b.x-pl.x,b.y-pl.gy)); let i=0;
   for(const e of L){ const h=e.mk[kind], n=h.n; h.pop({quiet:i>=(o.full??10),pw:o.pw}); if(fn) fn(e,{n,kind}); i++; } return L.length; };
 })();
 

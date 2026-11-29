@@ -1,5 +1,6 @@
 PF.regionMaps.register(5, 'village', {
   "name": "무전선의 골목",
+  "worldScene":{"biome":"wireMarket","stationArt":true,"grade":[0,-.008],"terraces":[[800,2670,495,400,65],[3500,1360,640,460,98]],"camera":{"wide":.91,"touch":.88}},
   "size": [49, 55],
   "sites": {"I": [5, 48], "F": [44, 7], "N": [43, 48], "P": [10, 39], "C": [18, 43], "H": [14, 18], "S": [36, 34], "A": [8, 27], "B": [36, 13], "D": [26, 25]},
   "streets": ["I C S N", "I P A H", "H B F", "A D B", "D S"],

@@ -1,0 +1,23 @@
+{
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license",
+  "maps": {
+    "Diffuse": {"colorSpace":"sRGB","size":1024},
+    "nor_gl": {"colorSpace":"linear","size":1024},
+    "arm": {"channels":["ambient occlusion","roughness","metallic"],"colorSpace":"linear","size":512}
+  },
+  "surfaces": [
+    {"name":"red_sand","url":"https://polyhaven.com/a/red_sand","artist":"Rohit Seervi"},
+    {"name":"cliff_side","url":"https://polyhaven.com/a/cliff_side","artists":["Dario Barresi","James Ray Cock","Jenelle van Heerden"]},
+    {"name":"dark_rock","url":"https://polyhaven.com/a/dark_rock","artist":"Amal Kumar"},
+    {"name":"marble_tiles","url":"https://polyhaven.com/a/marble_tiles","artist":"Charlotte Baglioni"},
+    {"name":"mud_forest","url":"https://polyhaven.com/a/mud_forest"},
+    {"name":"forest_leaves_02","url":"https://polyhaven.com/a/forest_leaves_02","conversion":"art-source/environment/reclaim_forest_floor.py","maps":{"Diffuse":"768px sRGB WebP","relief":"384px linear WebP, normal X/Y, ambient occlusion, roughness"}},
+    {"name":"mossy_stone_wall","url":"https://polyhaven.com/a/mossy_stone_wall"},
+    {"name":"furnace_crust","url":"https://ambientcg.com/view?id=Lava002","licenseUrl":"https://docs.ambientcg.com/license/"}
+  ],
+  "geologyModels": [
+    {"name":"namaqualand_boulder_02","url":"https://polyhaven.com/a/namaqualand_boulder_02","artists":["Greg Zaal","Rico Cilliers"]},
+    {"name":"namaqualand_boulder_05","url":"https://polyhaven.com/a/namaqualand_boulder_05","artists":["Dario Barresi","Jenelle van Heerden"]}
+  ]
+}

@@ -135,7 +135,27 @@ void main(){vec2 w=toWorld(v);float qa[16];float ws=0.,rs=0.,sm=0.;
  float sa=clamp(sm*(sn*2.6-.7)*1.15+soot,0.,.78)*(1.-clamp(tf*1.5,0.,1.));
  vec3 scol=vec3(.03,.026,.025)+vec3(.45,.14,.03)*clamp(tf*2.5,0.,1.)*.5;
  gl_FragColor=vec4((e+scol*sa)*.5,sa);}`;
-const DOWNFS=`uniform sampler2D a,b,c,d,e;uniform float ck,dk;void main(){vec3 cc=texture2D(c,v).rgb;float cm=max(cc.r,max(cc.g,cc.b));if(cm>1.)cc=cc/cm*min(cm,2.4);vec3 o=texture2D(a,v).rgb+texture2D(b,v).rgb*1.2+cc*ck;if(dk>0.)o+=max(texture2D(d,v).rgb-vec3(.85),0.)*dk*(1.-texture2D(e,v).a);gl_FragColor=vec4(o*.5,1.);}`;
+const DOWNFS=`uniform sampler2D a,b,c,d,e;
+uniform float ck,dk;
+uniform vec2 bloomGrid;
+// Canvas2D used floor-sized quarter resolution, while the blur target rounds up.
+// Reconstruct that grid on the GPU so thin strokes keep their original brightness.
+vec3 effectBloom(){
+  vec2 pos=v*bloomGrid-.5,cell=floor(pos),f=fract(pos);
+  vec2 lo=(clamp(cell,vec2(0.),bloomGrid-1.)+.5)/bloomGrid;
+  vec2 hi=(clamp(cell+1.,vec2(0.),bloomGrid-1.)+.5)/bloomGrid;
+  vec3 lower=mix(texture2D(a,lo).rgb,texture2D(a,vec2(hi.x,lo.y)).rgb,f.x);
+  vec3 upper=mix(texture2D(a,vec2(lo.x,hi.y)).rgb,texture2D(a,hi).rgb,f.x);
+  return mix(lower,upper,f.y);
+}
+void main(){
+  vec3 cc=texture2D(c,v).rgb;
+  float cm=max(cc.r,max(cc.g,cc.b));
+  if(cm>1.)cc=cc/cm*min(cm,2.4);
+  vec3 o=effectBloom()+texture2D(b,v).rgb*1.2+cc*ck;
+  if(dk>0.)o+=max(texture2D(d,v).rgb-vec3(.85),0.)*dk*(1.-texture2D(e,v).a);
+  gl_FragColor=vec4(o*.5,1.);
+}`;
 const BLURFS=`uniform sampler2D a;uniform vec2 dir;void main(){vec3 c=texture2D(a,v).rgb*.227027;c+=(texture2D(a,v+dir*1.384615).rgb+texture2D(a,v-dir*1.384615).rgb)*.316216;c+=(texture2D(a,v+dir*3.230769).rgb+texture2D(a,v-dir*3.230769).rgb)*.07027;gl_FragColor=vec4(c,1.);}`;
 const FINFS=`uniform sampler2D tex,bgT,fireT,b1,b2,b3,vfxT,dstT;uniform vec4 glp[4];uniform vec3 glc[4];uniform vec3 amb;uniform float vfxK,dstK;uniform float gndK;uniform vec4 hero;
 uniform float ca,inv,flash,blur,gray,vig,grain,bloomK,lbox,tilt,arrowImpact;uniform vec3 ray;uniform vec2 bc;uniform vec4 sh[4];uniform vec4 cut;uniform vec3 inkA,inkB;uniform vec4 tintC;
@@ -249,7 +269,9 @@ function packFires(){ FAA.fill(0); FBA.fill(0); const hw=W/2/(S*cam.z)+260, hh=H
 function glFrame(){
   const G=GLX, cx=cam.x-cam.sx, cy=cam.y-cam.sy, sz=S*cam.z;
   bindTex(0,G.tScene); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sc);
-  bindTex(0,G.tFx); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,blc);
+  if(!window.PF_LITE){
+    bindTex(0,G.tFx); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,fxc);
+  }
   const common=P=>{ gl.useProgram(P.p); gl.uniform2f(U_(P,'res'),W,H); gl.uniform4f(U_(P,'camU'),cx,cy,sz,cam.rot); gl.uniform1f(U_(P,'time'),RT); };
   if(window.GFX&&GFX.on&&RPG_SURV()) GFX.build();
   const f3=window.FX3&&FX3.on&&RPG_SURV(), gnd=!!(f3&&FX3.renderGround(G)); if(gnd){ gl.viewport(0,0,W,H); }
@@ -265,7 +287,9 @@ function glFrame(){
   // PF_LITE (phone simplification, frame/heat.js): skip the bloom passes that build b1/b2/b3; bloomK goes to 0 below,
   // and the three targets are cleared once so the light rays (b2) and exposure (b3) do not keep reading a stale blur
   if(!window.PF_LITE){ G.bClr=false;
-  P=G.pDown; rtTarget(G.b1a); gl.useProgram(P.p); bindTex(0,G.tFx); bindTex(1,G.fire.t); bindTex(2,gfxOn?G.gVfx.t:G.fire.t); bindTex(3,gnd?G.gGround.t:G.fire.t); bindTex(4,G.tScene); gl.uniform1i(U_(P,'a'),0); gl.uniform1i(U_(P,'b'),1); gl.uniform1i(U_(P,'c'),2); gl.uniform1i(U_(P,'d'),3); gl.uniform1i(U_(P,'e'),4); gl.uniform1f(U_(P,'ck'),gfxOn?(window.VBK??.55):0); gl.uniform1f(U_(P,'dk'),gnd?(window.GBK??.9):0); gl.drawArrays(gl.TRIANGLES,0,3);
+  P=G.pDown; rtTarget(G.b1a); gl.useProgram(P.p);
+  gl.uniform2f(U_(P,'bloomGrid'),Math.max(1,W>>2),Math.max(1,H>>2));
+  bindTex(0,G.tFx); bindTex(1,G.fire.t); bindTex(2,gfxOn?G.gVfx.t:G.fire.t); bindTex(3,gnd?G.gGround.t:G.fire.t); bindTex(4,G.tScene); gl.uniform1i(U_(P,'a'),0); gl.uniform1i(U_(P,'b'),1); gl.uniform1i(U_(P,'c'),2); gl.uniform1i(U_(P,'d'),3); gl.uniform1i(U_(P,'e'),4); gl.uniform1f(U_(P,'ck'),gfxOn?(window.VBK??.55):0); gl.uniform1f(U_(P,'dk'),gnd?(window.GBK??.9):0); gl.drawArrays(gl.TRIANGLES,0,3);
   blurPass(G.b1a,G.b1b,1,0); blurPass(G.b1b,G.b1a,0,1);
   blurPass(G.b1a,G.b2a,1,0); blurPass(G.b2a,G.b2b,0,1);
   blurPass(G.b2b,G.b3a,1,0); blurPass(G.b3a,G.b3b,0,1);
@@ -332,6 +356,29 @@ const SFX={
     for(let i=0;i<5;i++){ const tt=t+Math.random()*.14; const n=noiseSrc(tt,.2), hp=filt('highpass',1600), g=AC.createGain(); env(g,tt,.001,.8*v,.09+Math.random()*.1); n.connect(hp); hp.connect(g); toOut(g,.6); }
     const n=noiseSrc(t,3.5), lp=filt('lowpass',380,1.5), g=AC.createGain(); env(g,t+.05,.08,.95*v,2.8); n.connect(lp); lp.connect(g); g.connect(dist); toOut(g,.6);
     SFX.boom(1.6,.8*v); },
+  railJoint(v=.3){ if(!AC||v<=0)return;
+    const t=AC.currentTime;
+    for(const [delay,pitch,level] of [[0,147,.48],[.052,191,.32]]){
+      const start=t+delay,wheel=osc('triangle',pitch),body=AC.createGain();
+      wheel.frequency.exponentialRampToValueAtTime(pitch*.54,start+.11);
+      env(body,start,.003,v*level,.18);wheel.connect(body);toOut(body,.14);
+      wheel.start(start);wheel.stop(start+.21);
+    }
+    const grit=noiseSrc(t,.11),band=filt('bandpass',860,.8),contact=AC.createGain();
+    env(contact,t,.002,.22*v,.10);grit.connect(band);band.connect(contact);toOut(contact,.10);
+  },
+  moltenFlow(v=.35){ if(!AC||v<=0)return;
+    const t=AC.currentTime,grain=noiseSrc(t,.23);
+    const body=filt('bandpass',410,.85),hiss=filt('bandpass',2180,.9);
+    body.frequency.linearRampToValueAtTime(320,t+.21);
+    const mix=AC.createGain(),air=AC.createGain();
+    // Short overlapping grains follow the visible stream and decay immediately
+    // when the ladle rights itself or the game stops advancing.
+    mix.gain.setValueAtTime(.0001,t);mix.gain.linearRampToValueAtTime(.72*v,t+.05);
+    mix.gain.setValueAtTime(.66*v,t+.13);mix.gain.linearRampToValueAtTime(.0001,t+.23);
+    air.gain.value=.27;grain.connect(body);grain.connect(hiss);
+    body.connect(mix);hiss.connect(air);air.connect(mix);toOut(mix,.16);
+  },
   click(){ if(!AC) return; const t=AC.currentTime;
     [[0,2900],[.055,4300]].forEach(([d,f])=>{const o=osc('square',f), g=AC.createGain(); env(g,t+d,.001,.22,.05); const hp=filt('highpass',1500);
       o.connect(hp); hp.connect(g); toOut(g,.7); o.start(t+d); o.stop(t+d+.12);
@@ -2822,7 +2869,9 @@ function render(){
   drawParts(1); drawParts(2);
   // composite fx (+ 2D bloom only without WebGL)
   ctx.setTransform(1,0,0,1,0,0); fx.setTransform(1,0,0,1,0,0);
-  if(gl){ bl.globalCompositeOperation='copy'; bl.drawImage(fxc,0,0,blc.width,blc.height); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=.78; ctx.drawImage(fxc,0,0); }
+  if(gl){
+    ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=.78; ctx.drawImage(fxc,0,0);
+  }
   else {
     bl.globalCompositeOperation='copy'; bl.filter='blur(3px)'; bl.drawImage(fxc,0,0,blc.width,blc.height); bl.filter='none';
     bl2.globalCompositeOperation='copy'; bl2.filter='blur(4px)'; bl2.drawImage(blc,0,0,blc2.width,blc2.height); bl2.filter='none';

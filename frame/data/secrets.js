@@ -19,10 +19,14 @@ const EP=[{ep:100,title:'빈 의자의 명부',head:'숨은 기록 · 빈 의자
 const back=(x,y)=>({id:'back',kind:'portal',x,y,r:200,label:'돌아가기',act:'portal:back'});
 // 배급 지하로에는 세 경비 무리와 문지기가 있고, 대피소에는 당번 명부가 남아 있다.
 const DUNGEON={id:'secret',w:2400,h:1600,floor:'assets/menu/f_z5.webp',accent:'#B98CFF',start:{x:1200,y:1380},
+  solid:true,worldScene:{biome:'distributionTunnels',nativeSpots:['back'],grade:[0,-.035],
+    terraces:[[1200,420,840,410,34]],fixtures:[['rack',225,430,93,137],['rack',2165,470,89,142],['cage',230,1020,84,123],['cage',2185,1120,80,118]]},
   spots:[back(800,1530)],
   foes:[{type:'shard',x:600,y:760,n:6},{type:'shard',x:1800,y:760,n:6},{type:'archer',x:1200,y:1000,n:4}],
   boss:{type:'brute',x:1200,y:420}};
 const ZONE={id:'secret',w:2000,h:1400,floor:'assets/menu/f_z3.webp',accent:'#58FFA8',start:{x:1000,y:1180},
+  solid:true,worldScene:{biome:'evacuationShelter',nativeSpots:['back','read'],grade:[0,-.014],
+    terraces:[[1000,600,460,360,29]],fixtures:[['bunk',225,435,85,112],['bunk',225,820,85,112],['bunk',1760,435,85,112],['bunk',1760,820,85,112],['desk',1000,545,90,33]]},
   spots:[back(640,1220),{id:'read',kind:'mark',x:1000,y:640,r:170,label:'대피소 당번 명부',act:'read'}]};
 const SECRETS=[
   {id:'z0_t1',kind:'trace',zone:0,x:-820,y:140,open:{type:'near'},

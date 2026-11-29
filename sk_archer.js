@@ -278,7 +278,7 @@
         flight(path,.17,night,240,up?74:66,.36);
         later(.17,()=>{const q=e.dead?end:onEnemy(e);
           let next=null,best=660**2;
-          if(n>1)for(const t of V.en){const ds=(t.x-q.x)**2+(t.y-q.y)**2;if(!t.dead&&!seen.has(t)&&ds<best){best=ds;next=t;}}
+          if(n>1)for(const t of V.en){const ds=(t.x-q.x)**2+(t.y-q.y)**2;if(!t.dead&&X.canTarget(t)&&!seen.has(t)&&ds<best){best=ds;next=t;}}
           if(!FX3.low)K.coolLine(p.x,p.y,q.x,e.y,{pal:night,w:34,life:1.5,grow:.02,start:.08,light:0,shed:0});
           if(next){
             K.art(q.x,e.y,{tex:'v3_xburst',pal:night,s:210,z:q.z,dur:.22});GFX.light(q.x,e.y,420,night.l,.6,.22,{z:q.z});
@@ -574,7 +574,7 @@
     n.onended=()=>{n.disconnect();filter.disconnect();g.disconnect();stereo?.disconnect();};
   }
   function executeSonic(e,q,stage) {
-    if(e.dead || e.d.node)return;
+    if(e.dead || e.d.node || !X.canTarget(e))return;
     if(Math.abs(e.x-stage.x)<stage.hw && Math.abs(e.y-stage.y)<stage.hh) hitAt(e,wind,1.13);
     // Preserve normal drops, kill accounting and boss rewards, including at the
     // engine's minimum 92% random damage roll.
@@ -584,7 +584,7 @@
   function sonicKills(id,course,stage) {
     const {pts,times,N}=course;
     for(const e of V.en){
-      if(e.dead||e.d.node) continue;
+      if(e.dead||e.d.node||!X.canTarget(e)) continue;
       const ey=e.y-e.h*.48-(e.z||0);
       let best=0,dist=Infinity;
       for(let j=0;j<=N;j++){
@@ -693,7 +693,7 @@
       if(V.over || !lock || V.ultId!==id)return;
       // A mission may add enemies after the course was scored. The outgoing
       // final shock catches the exact live population at detonation.
-      const present=V.en.filter(e=>!e.dead&&!e.d.node);
+      const present=V.en.filter(e=>!e.dead&&!e.d.node&&X.canTarget(e));
       for(const e of present)executeSonic(e,stage,stage);
       window.RangedHero?.impact?.('flash',.085);peak(x,y,brass);
       const radius=Math.hypot(hw,hh/FSY)*1.16;

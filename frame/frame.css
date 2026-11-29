@@ -160,6 +160,16 @@ body.surv #shud .bb{position:absolute;top:calc(max(10px,env(safe-area-inset-top)
   left:calc(max(12px,env(safe-area-inset-left)) + min(235px,40vw) + 6px);
   right:calc(max(12px,env(safe-area-inset-right)) + 212px);width:auto;max-width:520px;margin:0 auto}
 body.surv.pf-field #shud .bb{top:calc(max(10px,env(safe-area-inset-top)) + 28px)}
+/* On short landscape screens the field notice belongs in the header gap
+   between the map and the quest. Keep the world-space action beside its prop. */
+@media(orientation:landscape) and (max-height:500px){
+  body.pf-field #shud:not(:has(.bb.on)) .dmsg{
+    box-sizing:border-box;top:calc(max(8px,env(safe-area-inset-top)) + 28px);
+    left:calc(max(12px,env(safe-area-inset-left)) + min(22vw,185px) + 6px);
+    right:calc(max(12px,env(safe-area-inset-right)) + 206px + 6px);
+    width:auto;max-width:560px;margin-inline:auto;transform:none;
+    padding:5px 9px 6px;text-wrap:pretty;overflow-wrap:anywhere}
+}
 @media(orientation:portrait) and (max-width:640px){
   body.touch #rrot{display:none!important}
   body.surv #shud .sk .c{width:clamp(33px,8.5vw,38px);height:40px}

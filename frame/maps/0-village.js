@@ -1,5 +1,7 @@
 PF.regionMaps.register(0, 'village', {
   "name": "마지막 교대소",
+  "worldScene":{"biome":"controlVillage","grade":[0,-.011],"terraces":[[3550,1940,1240,990,66]],
+    "buildingTypes":["PressureWall","TransferBus","RelayRack","FluxPole","laboratory","chamber"]},
   "size": [62, 39],
   "sites": {"I": [5, 31], "F": [57, 8], "P": [10, 21], "C": [18, 29], "H": [16, 11], "S": [44, 29], "A": [28, 11], "B": [36, 21], "D": [48, 13]},
   "streets": ["I C S", "I P H A D F", "C B D", "A B S"],

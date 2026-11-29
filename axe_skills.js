@@ -79,7 +79,7 @@ const SKILL={
       GFX.light(hx,hy,520,PF.l,.9,.25,{z:160}); trauma=Math.min(1,trauma+.28); hitstop=Math.max(hitstop,.05); sfx('boom',.7,.6);
       after(.9,()=>{ for(let i=0;i<3;i++){ const u=.25+i*.35; embers(mix(hx,x1,u),mix(hy,y1,u),30,3,40); } K.vsmoke(x1,y1,{s:180,z:220,dur:1.1,a:.4,rise:380,c:'#1a1614',c2:'#5e5048'}); });
       const hit=new Set(); inLine(pl.x,pl.gy,x1,y1,135,o=>{ if(hit.has(o)) return; hit.add(o); const u=sat(Math.hypot(o.x-hx,o.y-hy)/Lc), sd=((o.x-hx)*-sa+(o.y-hy)*ca)>=0?1:-1;
-        after(.04+u*.22,()=>{ if(o.dead) return; ehit(o,{pal:PH,dir:jd,pw:1.3}); K.knock(o,{dir:jd+sd*.6,dist:200,up:1500}); burn(o,1.6); dmg(o,d,{kb:0}); }); }); });
+        after(.04+u*.22,()=>{ if(o.dead||!X.canTarget(o)) return; ehit(o,{pal:PH,dir:jd,pw:1.3}); K.knock(o,{dir:jd+sd*.6,dist:200,up:1500}); burn(o,1.6); dmg(o,d,{kb:0}); }); }); });
     return true; }},
 
   // WHIRLWIND AXE: three (four) full turns; each turn draws a ring of crescents round him tilted like a band over the floor, a rolling torus of fire
@@ -128,7 +128,7 @@ const SKILL={
   ax_bolt:{fn(id){ const T=onScreen(-60); if(!T.length) return false; if(!nearest(900)&&!ordered(id)) return false; const d=D(id), n=EVO(id)?5:3;
     const L_=T.sort((p,q)=>Math.hypot(p.x-pl.x,p.y-pl.gy)-Math.hypot(q.x-pl.x,q.y-pl.gy)).slice(0,n), a=angTo(L_[0]); face(a); mk('xRaiseS',a); sfx('thunder',.5,.6);
     after(.18,()=>{ const [bx,by,bz]=edge(a); K.flare(bx,by,bz,{pal:PL,s:170,dur:.2,gain:2.4}); K.sparks(bx,by,bz,{pal:PL,n:14,sp:[200,700],up:900,life:[.2,.45]}); GFX.light(pl.x,pl.gy,460,PL.l,.8,.3,{z:bz}); });
-    L_.forEach((e,i)=>after(.26+i*.09,()=>{ if(e.dead) return; const x=e.x, y=e.y;
+    L_.forEach((e,i)=>after(.26+i*.09,()=>{ if(e.dead||!X.canTarget(e)) return; const x=e.x, y=e.y;
       K.lightning(x,y,{pal:PL,w:17,strokes:3,span:.35,after:.4,branches:4,sx:(Math.random()-.5)*600,sy:-200});
       K.mark(e,'shock',{dur:1.2,pal:PL}); ehit(e,{pal:PL,pw:1.3,dir:-PI/2}); K.knock(e,{from:[x-1,y-1],dist:90,up:1000,stun:.8});
       dmg(e,d,{kb:0}); inCircle(x,y,150,o=>{ if(o!==e){ dmg(o,d*.4,{kb:0}); hitFx(o,'#ffc24a'); } });
@@ -196,7 +196,7 @@ const SKILL={
       GFX.light(hx,hy,620,PF.l,.9,.3,{z:140}); trauma=Math.min(1,trauma+.3); hitstop=Math.max(hitstop,.05); sfx('boom',.8,.6);
       inCircle(hx,hy,230,o=>{ ehit(o,{pal:PH,pw:1.4,dir:jd}); K.knock(o,{dir:jd+(Math.random()-.5)*.6,dist:320,up:1100}); burn(o,1.6); dmg(o,d,{kb:0}); }); });
     after(.08,()=>{ inLine(x0,y0,x1,y1,100,o=>{ const sd=((o.x-x0)*-sa+(o.y-y0)*ca)>=0?1:-1; K.knock(o,{dir:fd(-sa*sd,ca*sd),dist:200,up:900}); burn(o,1.2); dmg(o,d*.6,{kb:0}); hitFx(o,'#ff6a1c'); }); });
-    V.zones.push({x:(x0+x1)/2,y:(y0+y1)/2,r:0,life:T,tick:.3,onTick:()=>inLine(x0,y0,x1,y1,80,o=>{ dmg(o,d*.25,{kb:0}); burn(o,1); })});
+    RPG.sv.addZone({x:(x0+x1)/2,y:(y0+y1)/2,r:0,life:T,tick:.3,onTick:()=>inLine(x0,y0,x1,y1,80,o=>{ dmg(o,d*.25,{kb:0}); burn(o,1); })});
     after(T-.3,()=>{ for(let i=0;i<3;i++){ const u=.2+i*.3; K.vsmoke(mix(x0,x1,u),mix(y0,y1,u),{s:140,z:200,dur:1.1,a:.4,rise:340,delay:i*.1,c:'#1a1614',c2:'#5e5048'}); embers(mix(x0,x1,u),mix(y0,y1,u),30,3,40); } });
     return true; }},
 

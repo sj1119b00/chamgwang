@@ -1,5 +1,6 @@
 PF.regionMaps.register(7, 'village', {
   "name": "빈 의자의 광장",
+  "worldScene":{"biome":"emptyChairs","stationArt":true,"grade":[0,-.004],"terraces":[[2750,2960,535,385,59],[3300,1280,500,420,82]],"camera":{"wide":.91,"touch":.88}},
   "size": [60, 39],
   "sites": {"I": [4, 27], "F": [55, 14], "N": [48, 35], "P": [10, 18], "C": [21, 22], "H": [33, 12], "S": [43, 23], "A": [27, 31], "B": [38, 29], "D": [15, 11]},
   "streets": ["I C S F", "C H F", "C A B S", "P D H", "I P", "B N"],

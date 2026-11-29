@@ -107,6 +107,7 @@ function village(no,zone,count,accent){
   const returnGate={exit:'return',x:sites.F.x+dx/len*530,y:sites.F.y+dy/len*530,dir:[-dy/len,dx/len],r:105};
   if(zone+1<count) roads.push(entry('N','next',[0,1]));
   return {id:'village',zone,no,name:v.name,w:v.size[0]*100,h:v.size[1]*100,solid:true,fence:false,
+    ...(v.worldScene?{worldScene:v.worldScene,sites}:{}),
     start:{x:sites.I.x+260,y:sites.I.y},accent,floor:'assets/menu/f_z'+no+'.webp',floorScale:.85,
     props,spots:spots.concat(labels),roads,returnGate,streets:st,plazas:['C','H','S'].map(k=>[sites[k].x,sites[k].y,490,280]),
     warp:{x:sites.P.x,y:sites.P.y+155}};
@@ -235,7 +236,48 @@ function fieldTick(M,node,dt,distance,spawn){
   else if(mode==='calibrate') node.progress=Math.max(0,node.progress-dt*.08);
   return node.progress>=1;
 }
-const api={blockedCrossing,insideArena,rayReach,releaseDuel,clearDuelSpectators,register,read,number,field,radius,village,villageNext,villageObjective,completeStation,villageTick,
+// A completed station sends one wave along its surveyed fracture. Coordinates
+// and travelled distances use the same unprojected floor plane as the 3D art.
+function beginResonance(map,node){
+  const spec=map.regional?.design.resonance;
+  if(!spec||map.resonancePulse||!node.done)return;
+  const site=map.regional.sites[spec.site];
+  if(node.x!==site.x||node.y!==site.y)return;
+  const [first,...other]=spec.spine;
+  let previous=first,length=Math.hypot(...first);
+  const segments=[];
+  for(const point of other){
+    const dx=point[0]-previous[0],dz=point[1]-previous[1],size=Math.hypot(dx,dz);
+    if(size>0){
+      segments.push({x:previous[0],z:previous[1],dx,dz,size,start:length});
+      length+=size;
+    }
+    previous=point;
+  }
+  map.resonancePulse={site,spec,segments,length,distance:0,hit:new Set()};
+}
+function advanceResonance(map,dt,enemies,damage){
+  const pulse=map.resonancePulse;
+  if(!pulse)return;
+  const {site,spec,segments,hit}=pulse;
+  const front=pulse.distance+dt*spec.speed;
+  for(const enemy of enemies){
+    if(enemy.dead||enemy.d.node||enemy.d.boss||enemy.acceptDamage||hit.has(enemy)||(enemy.z||0)>90)continue;
+    const x=enemy.x-site.x,z=(enemy.y-site.y)/.58;
+    let nearest=Infinity,arrival=0;
+    for(const seg of segments){
+      const t=Math.max(0,Math.min(1,((x-seg.x)*seg.dx+(z-seg.z)*seg.dz)/(seg.size*seg.size)));
+      const offset=Math.hypot(x-seg.x-seg.dx*t,z-seg.z-seg.dz*t);
+      if(offset<nearest){nearest=offset;arrival=seg.start+seg.size*t+offset;}
+    }
+    if(nearest>spec.reach||arrival<pulse.distance||arrival>front)continue;
+    hit.add(enemy);
+    damage(enemy,enemy.max*spec.damageFraction,{sx:site.x,sy:site.y,kb:.25,stun:.65,big:true});
+  }
+  pulse.distance=front;
+  if(front>pulse.length+spec.reach)delete map.resonancePulse;
+}
+const api={beginResonance,advanceResonance,blockedCrossing,insideArena,rayReach,releaseDuel,clearDuelSpectators,register,read,number,field,radius,village,villageNext,villageObjective,completeStation,villageTick,
   activeNodes,modeOf,fieldObjective,fieldTick};
 if(typeof window!=='undefined'){window.PF.regionMaps=api;}
 if(typeof module!=='undefined') module.exports=api;

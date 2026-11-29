@@ -5,7 +5,7 @@
 // World: x/y is the floor plane (y = depth), z is height. The hero's floor position is pl.x / pl.gy (the engine draws him at pl.gy).
 'use strict';
 (()=>{
-const G=RPG, A=G.api, SV=()=>A.SV, SK=A.SK, VER=55;
+const G=RPG, A=G.api, SV=()=>A.SV, SK=A.SK, VER=57;
 const ZL=.42, ZP=.5, DUR=300, BOSS_T=240, CAP=340, SPD=430, BODY=170, FAR=1e5;
 const profiles=GameCharacters.profiles, CLS_ORDER=Object.keys(profiles);
 const NAMES=Object.create(null), CCOL=Object.create(null), DASH_ID=Object.create(null);
@@ -57,7 +57,7 @@ const view=()=>G.frame?.worldView?G.frame.worldView(cam.z):{hw:W/(2*S*cam.z),hh:
 const ACT=()=>(A.ORDER[pl.cls]||[]).filter(id=>SK[id]&&SK[id].type==='skill'&&(V.practice||A.unlocked(id)));
 const ULTS=()=>(A.ORDER[pl.cls]||[]).filter(id=>SK[id]&&SK[id].type==='ult'&&(V.practice||A.unlocked(id))&&CLS[pl.cls]&&CLS[pl.cls].ults[id]);
 // the player picks: any unlocked ultimate, when the gauge is full
-function fireUlt(id){ if(G.mode!=='surv'||V.over||lock||G.paused) return false;
+function fireUlt(id){ if(G.mode!=='surv'||V.over||lock||G.paused||G.dun?.M?.environmentRide) return false;
   if(G.frame?.ultimate?!G.frame.ultimate.ready(id):V.ug<100&&!V.practice) return false;
   const C=CLS[pl.cls]; if(!C||!C.ults[id]||!ULTS().includes(id)) return false;
   const previous=SV().ult; SV().ult=id;
@@ -75,7 +75,7 @@ let aimAt=null;   // the manual dash: a point its skill aims at instead of the n
 const DASH_CD=2.5;
 const dashSkill=()=>{ const id=DASH_ID[pl.cls], C=CLS[pl.cls]; return id&&SK[id]&&A.unlocked(id)&&C&&C.skills[id]&&C.skills[id].fn?id:null; };
 const dashCd=()=>{ const id=dashSkill(); return id?Math.min(3,A.cdOf(id)):DASH_CD; };
-function doDash(){ if(G.mode!=='surv'||V.over||lock||G.paused||V.dash||V.dcd>0||!CLS[pl.cls]) return false;
+function doDash(){ if(G.mode!=='surv'||V.over||lock||G.paused||G.dun?.M?.environmentRide||V.dash||V.dcd>0||!CLS[pl.cls]) return false;
   const [mx,my]=input(), a=mx||my?Math.atan2(my*.86,mx):(pl.f>0?0:Math.PI);
   if(G.frame&&G.frame.townDash) return G.frame.townDash(a,dashCd());
   const id=dashSkill(); anim.seq=null;
@@ -93,20 +93,40 @@ function doDash(){ if(G.mode!=='surv'||V.over||lock||G.paused||V.dash||V.dcd>0||
 // so the long ones were only slower). basic and ultimates are unchanged
 const mul0=A.mul; A.mul=id=>{ const s=SK[id], k=s&&s.type==='skill'?(1+.1*((s.lv||1)-1))*Math.sqrt(Math.max(1,(s.cd||4)/4)):1; return mul0(id)*k; };
 // frame (?rpg&frame): frame/balance.js may put a woken signal node ahead of the nearest enemy (G.frame.nearest)
-function nearest(R){ if(aimAt) return aimAt; let b=null,bd=R*R; for(const e of V.en){ if(e.dead) continue; const d=(e.x-pl.x)**2+((e.y-pl.gy)/HY)**2; if(d<bd){ bd=d; b=e; } } return G.frame&&G.frame.nearest?G.frame.nearest(b,bd,R,HY):b; }
-function countIn(R){ let n=0; for(const e of V.en) if(!e.dead&&(e.x-pl.x)**2+((e.y-pl.gy)/HY)**2<R*R) n++; return n; }
+let effectSource=null;
+const outOfReach=e=>G.dun?.separateLevels?.(effectSource||pl,e);
+function fromEffect(source,fn){
+  const previous=effectSource;effectSource=source;
+  try{return fn();}finally{effectSource=previous;}
+}
+function launch(list,p){
+  if(G.dun?.M?.terrain?.dispatchHall)p.groundSupport=(effectSource||pl).groundSupport||'street';
+  list.push(p);
+}
+function nearest(R){
+  if(aimAt&&!effectSource)return aimAt;
+  const origin=effectSource||pl,ox=origin.x,oy=origin===pl?pl.gy:origin.y;
+  let b=null,bd=R*R;
+  for(const e of V.en){
+    if(e.dead||outOfReach(e)||(!effectSource&&G.dun?.otherLevel?.(e)))continue;
+    const d=(e.x-ox)**2+((e.y-oy)/HY)**2;if(d<bd){bd=d;b=e;}
+  }
+  const preferred=!effectSource&&G.frame?.nearest?G.frame.nearest(b,bd,R,HY):b;
+  return preferred&&outOfReach(preferred)?b:preferred;
+}
+function countIn(R){ let n=0; for(const e of V.en) if(!e.dead&&!outOfReach(e)&&(e.x-pl.x)**2+((e.y-pl.gy)/HY)**2<R*R) n++; return n; }
 // the point (an enemy's position) with the most enemies around it, among those within R of the hero
-function densest(R,r=260){ let b=null,bn=0; const L=V.en.filter(e=>!e.dead&&(e.x-pl.x)**2+((e.y-pl.gy)/HY)**2<R*R);
+function densest(R,r=260){ let b=null,bn=0; const L=V.en.filter(e=>!e.dead&&!outOfReach(e)&&(e.x-pl.x)**2+((e.y-pl.gy)/HY)**2<R*R);
   for(let i=0;i<L.length;i+=Math.max(1,L.length/40|0)){ const e=L[i]; let n=0; for(const o of L) if((o.x-e.x)**2+(o.y-e.y)**2<r*r) n++; if(n>bn){ bn=n; b=e; } } return b; }
 const angTo=e=>Math.atan2(e.y-pl.gy,e.x-pl.x);
 function face(a){ const c=Math.cos(a); if(Math.abs(c)>.05) pl.f=c>0?1:-1; V.leanT=clamp(Math.atan2(Math.sin(a),Math.abs(c)),-1.2,1.2)*.1*pl.f; V.leanHold=.28; }
 const HY=.76;   // the hero's floor attacks reach a little further up and down the screen than the drawn ellipse (FSY .58): a near miss counts for the player
-function inCircle(x,y,r,fn){ for(const e of V.en){ if(e.dead) continue; const dx=e.x-x, dy=(e.y-y)/HY, rr=r+e.d.r; if(dx*dx+dy*dy<rr*rr) fn(e); } }
-function inCircleS(x,y,r,fn){ for(const e of V.en){ if(e.dead) continue; const dx=e.x-x, dy=e.y-y, rr=r+e.d.r; if(dx*dx+dy*dy<rr*rr) fn(e); } }
+function inCircle(x,y,r,fn){ for(const e of V.en){ if(e.dead) continue; const dx=e.x-x, dy=(e.y-y)/HY, rr=r+e.d.r; if(dx*dx+dy*dy<rr*rr&&!outOfReach(e)) fn(e); } }
+function inCircleS(x,y,r,fn){ for(const e of V.en){ if(e.dead) continue; const dx=e.x-x, dy=e.y-y, rr=r+e.d.r; if(dx*dx+dy*dy<rr*rr&&!outOfReach(e)) fn(e); } }
 function inSector(x,y,a,r,half,fn){ inCircleS(x,y,r,e=>{ const dx=e.x-x, dy=e.y-y, l=Math.hypot(dx,dy); let d=Math.atan2(dy,dx)-a; d=Math.atan2(Math.sin(d),Math.cos(d)); if(l<e.d.r+40||Math.abs(d)<half+e.d.r/Math.max(l,1)) fn(e); }); }
-function inLine(x0,y0,x1,y1,w,fn){ const dx=x1-x0, dy=y1-y0, L2=dx*dx+dy*dy||1; for(const e of V.en){ if(e.dead) continue; const t=clamp(((e.x-x0)*dx+(e.y-y0)*dy)/L2,0,1), px=x0+dx*t, py=y0+dy*t, rr=w+e.d.r; if((e.x-px)**2+(e.y-py)**2<rr*rr) fn(e); } }
+function inLine(x0,y0,x1,y1,w,fn){ const dx=x1-x0, dy=y1-y0, L2=dx*dx+dy*dy||1; for(const e of V.en){ if(e.dead) continue; const t=clamp(((e.x-x0)*dx+(e.y-y0)*dy)/L2,0,1), px=x0+dx*t, py=y0+dy*t, rr=w+e.d.r; if((e.x-px)**2+(e.y-py)**2<rr*rr&&!outOfReach(e)) fn(e); } }
 function seq(p,fr,o={}){ const [w,s,h]=fr; plSeq([[p+w,o.w??.035],[p+s,o.s??.05,{tr:1,kick:[2.2,-1.8]}],[p+h,o.h??.12],[p+(o.end||'12'),.06]]); anim.seq.basic=!!o.basic; }
-function hitFx(e,c,pw=1){ if(V.fxB<=0) return; V.fxB--; if(window.K3&&window.FX3&&FX3.on){ K3.hit(e.x,e.y,e.h*.45+e.z,c,pw); return; } const x=e.x, y=e.y-e.h*.45-e.z;
+function hitFx(e,c,pw=1){ if(V.fxB<=0||outOfReach(e)) return; V.fxB--; if(window.K3&&window.FX3&&FX3.on){ K3.hit(e.x,e.y,e.h*.45+e.z,c,pw); return; } const x=e.x, y=e.y-e.h*.45-e.z;
   gl0(x,y,55*pw,c,.16,{a:.7}); for(let i=0;i<1;i++) spark(x,y,rand(0,TAU),rand(300,900)*pw,{c:Math.random()<.5?'#ffffff':c,life:rand(.12,.25),w:2,g:0});
   if(pw>1.1&&Math.random()<.6) vfx('impact',x,y,{sc:.28*pw,rot:rand(0,TAU)}); }
 // crystal fragments that fly up and settle on the floor (deaths, slams)
@@ -116,6 +136,7 @@ const fring=(x,y,v,c,life,w=5)=>ring(x,y,v,c,life,{w,sy:FSY});
 
 // ============================================================ damage
 function dmg(e,d,o={}){
+  if(outOfReach(e)||!effectSource&&!o.ult&&G.dun?.otherLevel?.(e))return;
   if(e.dead) return; const crit=o.crit||Math.random()<.14; if(crit&&!o.crit) d*=1.9; d=Math.round(d*rand(.92,1.08));
   if(e.d.boss&&o.ult) d=Math.min(d,Math.round(e.max*.2));
   // Scripted weak points accept only the damage available in the current opening.
@@ -144,17 +165,24 @@ function dmg(e,d,o={}){
   if(e.hp<=0&&!e.acceptDamage) die(e);
 }
 function die(e){
-  e.dead=true; e.hp=0; V.kills++; G.stats.kills++; if(V.dying.length<60){ const fr=G.foeDraw?{d:[1,1,0]}:eFrame(e); if(fr){ const q={fr,e:{x:e.x,y:e.y,z:e.z,f:e.f,d:e.d,type:e.type,h:e.h,sv:e.sv,finalStage:e.finalStage,practiceTarget:e.practiceTarget},t:0,life:.35}; if(lock&&V.blast){ const dx=e.x-V.blast.x, dy=e.y-V.blast.y, l=Math.hypot(dx,dy)||1, sp=rand(900,1700)*V.blast.p*(e.d.heavy?.4:1); q.vx=dx/l*sp; q.vy=dy/l*sp*.7; q.vz=rand(500,1100); q.spin=rand(-9,9); q.life=.6; } q.e.skinOwner=window.GameEnemySkin?.retainDeath(e,q.life); V.dying.push(q); } } const y=e.y-e.h*.4;
+  e.dead=true; e.hp=0; V.kills++; G.stats.kills++; if(V.dying.length<60){ const fr=G.foeDraw?{d:[1,1,0]}:eFrame(e); if(fr){ const q={fr,e:{x:e.x,y:e.y,groundSupport:e.groundSupport,z:e.z,f:e.f,d:e.d,type:e.type,h:e.h,sv:e.sv,finalStage:e.finalStage,practiceTarget:e.practiceTarget},t:0,life:.35}; if(lock&&V.blast){ const dx=e.x-V.blast.x, dy=e.y-V.blast.y, l=Math.hypot(dx,dy)||1, sp=rand(900,1700)*V.blast.p*(e.d.heavy?.4:1); q.vx=dx/l*sp; q.vy=dy/l*sp*.7; q.vz=rand(500,1100); q.spin=rand(-9,9); q.life=.6; } q.e.skinOwner=window.GameEnemySkin?.retainDeath(e,q.life); V.dying.push(q); } } const y=e.y-e.h*.4;
   for(let i=0;i<(e.d.heavy?8:2);i++){ const a=rand(0,TAU), s=rand(300,800); V.shards.push({x:e.x,y:e.y,z:e.h*.4,vx:Math.cos(a)*s,vy:Math.sin(a)*s*.6,vz:rand(300,900),s:rand(5,e.d.heavy?18:11),rot:rand(0,TAU),vr:rand(-9,9),t:0,life:rand(.7,1.2)}); }
   gl0(e.x,y,e.h*.5,lock?CCOL[pl.cls]:CH().acc,.25,{grow:200,a:gl?.35:.7}); sfx('shatter',e.d.heavy?.8:.35);
   if(lock&&V.fxK!==RT){ V.fxK=RT; vfx('impact',e.x,y,{sc:.5,rot:rand(0,TAU)}); fring(e.x,e.y,700,CCOL[pl.cls],.3,4); }
   if(e.d.boss){ explode(e.x,y,1.6,CH().acc,'#7a1dff'); stamp('브레이크',{x:.5,y:.4,size:.14,life:1.4,c:CH().acc}); V.boss=null; }
   const n=e.d.boss?24:e.d.gem>=5?3:1;
-  if(e.d.gem>1||Math.random()<.35) for(let i=0;i<n;i++) gem(e.x+rand(-30,30)*(n>1),e.y+rand(-30,30)*(n>1),Math.ceil(e.d.gem/n)*(e.d.gem>1?1:2));
-  if(e.d.heavy&&!e.d.boss){ const r=Math.random(); if(r<.25) V.items.push({k:'heal',x:e.x,y:e.y,t:0}); else if(r<.5) V.items.push({k:'mag',x:e.x,y:e.y,t:0}); }
+  if(e.d.gem>1||Math.random()<.35) for(let i=0;i<n;i++) gem(e.x+rand(-30,30)*(n>1),e.y+rand(-30,30)*(n>1),Math.ceil(e.d.gem/n)*(e.d.gem>1?1:2),e.groundSupport);
+  if(e.d.heavy&&!e.d.boss){ const r=Math.random(); if(r<.5) V.items.push({k:r<.25?'heal':'mag',x:e.x,y:e.y,t:0,groundSupport:e.groundSupport}); }
   if(!lock){ const gain=e.d.heavy?3:.3; if(G.frame?.ultimate) G.frame.ultimate.kill(gain); else V.ug=Math.min(100,V.ug+gain); }
 }
-function gem(x,y,v){ if(V.gems.length>420){ V.gems[(Math.random()*V.gems.length)|0].v+=v; return; } V.gems.push({x,y,v,s:0,mag:false,ph:rand(0,TAU)}); }
+function gem(x,y,v,groundSupport){
+  if(V.gems.length>420){
+    let g=V.gems[(Math.random()*V.gems.length)|0];
+    if((g.groundSupport||'street')!==(groundSupport||'street'))g=V.gems.find(p=>(p.groundSupport||'street')===(groundSupport||'street'));
+    if(g){g.v+=v;return;}
+  }
+  V.gems.push({x,y,v,s:0,mag:false,ph:rand(0,TAU),groundSupport});
+}
 const fmtN=d=>d>=1e6?(d/1e6).toFixed(d>=1e7?0:1)+'M':d>=1e4?(d/1000).toFixed(d>=1e5?0:1)+'K':String(d);
 function num(x,y,d,crit){
   // A map-wide ultimate can hit hundreds of offscreen enemies. Keep the number slots for impacts in view.
@@ -167,6 +195,7 @@ function num(x,y,d,crit){
   V.nums.push(n); return n;
 }
 function hurt(d,src){
+  if(G.dun?.otherLevel?.(src))return;
   if(V.over||G.inv>0||lock||V.dash||V.god) return;
   const C=CLS[pl.cls]; if(C&&C.onHurt&&C.onHurt(src)) return;
   d=Math.round(d*(V.armor>0?.35:1)); G.hp=Math.max(0,G.hp-d); G.inv=.5; trauma=Math.min(1,trauma+.3); ov.red=.4; post.ca=Math.min(.04,post.ca+.015);
@@ -177,7 +206,7 @@ function heal(k){ const h=Math.round(A.maxHp()*k); G.hp=Math.min(A.maxHp(),G.hp+
 
 // ============================================================ ultimates: shared beats (each class stages its own in sk_<class>.js)
 const tdV=(n,x,y,o)=>VFX[n]&&VFX[n].f[0].ok?vfx(n,x,y,o):null;
-function onScreen(m=0){ const {hw,hh}=view(); return V.en.filter(e=>!e.dead&&Math.abs(e.x-cam.x)<hw+m&&Math.abs(e.y-BODY*.5-cam.y)<hh+m); }
+function onScreen(m=0){ const {hw,hh}=view(); return V.en.filter(e=>!e.dead&&!outOfReach(e)&&Math.abs(e.x-cam.x)<hw+m&&Math.abs(e.y-BODY*.5-cam.y)<hh+m); }
 // an ultimate is also the way out of a boss attack: the boss's floor markers, enemy shots and wound-up swings are wiped when it starts and
 // again when it ends (they used to wait, frozen, and land the moment it was over)
 function clearThreats(){ V.mk.length=0; V.pj=V.pj.filter(p=>!p.orb); for(const e of V.en){ e.swing=0; e.contactWindup=e.contactRecovery=0; e.hitCd=Math.max(e.hitCd,.8); if(e.d.boss) e.atk=Math.max(e.atk,2); } }
@@ -276,9 +305,15 @@ function pre(rdt){
   GROUND=FAR;
   G.inv=Math.max(0,G.inv-rdt); V.armor=(V.armor||0)-rdt; V.fxB=14;
   for(const k in V.cd) V.cd[k]=Math.max(0,V.cd[k]-rdt); V.gcd-=rdt; V.bcd-=rdt; V.dcd=(V.dcd||0)-rdt;
-  const spd=SPD*(((SV().opt||{}).spd)||1);   // the player's move speed option (system menu)
+  if(G.dun?.M?.environmentRide){
+    G.inv=Math.max(G.inv,rdt+.08); G.pose=A.locoPose(rdt*.5,false);
+    if(A.STK()) A.stickLoco(rdt,false);
+    V.steer=false; V.wasMv=false; return;
+  }
+  const speedOption=SPD*(((SV().opt||{}).spd)||1);
   // movement (a dash or leap tweens the hero instead)
   const [mx,my]=input(); V.steer=!!(mx||my); if(V.dash&&V.dash.soft&&V.steer) V.dash=null; const moving=!V.dash&&(mx||my);
+  const spd=speedOption*(moving&&G.dun?.M?.terrain?G.dun.M.terrain.travelScale(pl.x,pl.gy,mx,my*.86,pl.groundSupport):1);
   if(V.dash){ const D=V.dash; D.t+=rdt; const k=Math.min(1,D.t/D.dur), x=lerp(D.x0,D.x1,k), y=lerp(D.y0,D.y1,k), dx=x-pl.x, dy=y-pl.gy;
     pl.x=x; pl.gy=y; for(const p of [...pl.scarf,...pl.coat]){ p.x+=dx; p.y+=dy; if(p.px!=null){ p.px+=dx; p.py+=dy; } } if(k>=1) V.dash=null; }
   else if(moving){ pl.x+=mx*spd*dt; pl.gy+=my*spd*.86*dt; if(!anim.seq&&Math.abs(mx)>.1){ const f=mx>0?1:-1; if(f!==pl.f){ pl.f=f; anim.bv-=1.4; anim.cv+=1.6; } } /* turning throws the trunk and the cloth */
@@ -293,8 +328,16 @@ function pre(rdt){
   const C=CLS[pl.cls]; if(!C) return;
   const auto=(!V.practice||V.pauto)&&!V.boss?.shielded;
   if(auto&&V.bcd<=0&&(!anim.seq||anim.seq.basic)&&C.basic.fn()) V.bcd=C.basic.cd();
-  if(auto&&V.gcd<=0&&(!anim.seq||anim.seq.basic)) for(const id of ACT()){ if((V.cd[id]||0)>0||id===DASH_ID[pl.cls]) continue; const s=C.skills[id];   /* the dash is the player's own button */ if(!s||s.passive||(s.moves&&V.steer)) continue; /* a skill that carries the hero off waits while the player is steering */
-    if(s.fn(id)!==false){ V.cd[id]=A.cdOf(id); V.gcd=.3; V.bcd=Math.max(V.bcd,.25); break; } }
+  if(auto&&V.gcd<=0&&(!anim.seq||anim.seq.basic)){
+    let holding;
+    for(const id of ACT()){
+      if((V.cd[id]||0)>0||id===DASH_ID[pl.cls])continue;
+      const s=C.skills[id];
+      if(!s||s.passive)continue;
+      if(s.moves&&(V.steer||(holding??=!!window.PF?.spots?.holdsAutoMove?.())))continue;
+      if(s.fn(id)!==false){V.cd[id]=A.cdOf(id);V.gcd=.3;V.bcd=Math.max(V.bcd,.25);break;}
+    }
+  }
   E.dead=false; E.hp=E.max; E.respawn=1e9; E.x=pl.x+FAR;
   if(V.practice) V.ug=100;
   /* dev capture (headless, _gen/cap): the ultimate chosen in the save fires by itself when the gauge fills, as the capture helpers expect */
@@ -306,8 +349,8 @@ function post(rdt){
   document.body.classList.toggle('cine',lock);
   for(let i=V.nums.length-1;i>=0;i--){ const n=V.nums[i]; n.t+=rdt; n.y-=90*rdt; n.x+=(n.dx||0)*rdt; if(n.t>(n.big?1.6:.75)) V.nums.splice(i,1); }
   for(let i=V.dying.length-1;i>=0;i--){ V.dying[i].t+=rdt; if(V.dying[i].t>V.dying[i].life) V.dying.splice(i,1); }
-  for(let i=V.shards.length-1;i>=0;i--){ const s=V.shards[i]; s.t+=dt; s.x+=s.vx*dt; s.y+=s.vy*dt; s.vz-=2600*dt; s.z+=s.vz*dt; s.rot+=s.vr*dt; if(s.z<0){ s.z=0; s.vz*=-.3; s.vx*=.5; s.vy*=.5; } if(s.t>s.life) V.shards.splice(i,1); }
-  if(lock){ const kd=Math.exp(-rdt*8); for(const e of V.en){ if(e.dead) continue; e.flash=Math.max(0,e.flash-rdt*6); e.hurtT-=rdt; e.x+=e.kx*rdt; e.y+=e.ky*rdt; e.kx*=kd; e.ky*=kd; if(e.z>0||e.vz>0){ e.vz-=3000*rdt; e.z+=e.vz*rdt; if(e.z<=0){ e.z=0; e.vz=0; } } } V.en=V.en.filter(e=>!e.dead); return; }
+  for(let i=V.shards.length-1;i>=0;i--){ const s=V.shards[i]; s.t+=dt; s.x+=s.vx*dt; s.y+=s.vy*dt; s.vz-=2600*dt*(G.dun?.gravityAt?.(s.x,s.y)??1); s.z+=s.vz*dt; s.rot+=s.vr*dt; if(s.z<0){ s.z=0; s.vz*=-.3; s.vx*=.5; s.vy*=.5; } if(s.t>s.life) V.shards.splice(i,1); }
+  if(lock){ const kd=Math.exp(-rdt*8); for(const e of V.en){ if(e.dead) continue; e.flash=Math.max(0,e.flash-rdt*6); e.hurtT-=rdt; e.x+=e.kx*rdt; e.y+=e.ky*rdt; e.kx*=kd; e.ky*=kd; if(e.z>0||e.vz>0){ e.vz-=3000*rdt*(G.dun?.gravityAt?.(e.x,e.y)??1); e.z+=e.vz*rdt; if(e.z<=0){ e.z=0; e.vz=0; } } } V.en=V.en.filter(e=>!e.dead); return; }
   if(!V.over&&V.practice) practiceTick(rdt); else if(!V.over){ V.t+=rdt; if(V.t>=DUR) finish(true); spawnTick(rdt); }
   stepEnemies(dt);
   if(G.paused) return;
@@ -347,15 +390,16 @@ function stepEnemies(dt){
     if(e.d.scriptedAI) continue;
     e.x+=e.kx*dt; e.y+=e.ky*dt; const kd=Math.exp(-dt*8); e.kx*=kd; e.ky*=kd;
     if(e.pull){ const dx=e.pull.x-e.x, dy=e.pull.y-e.y, l=Math.hypot(dx,dy)||1, s=Math.min(l,e.pull.s*dt)*(D.heavy?.3:1); e.x+=dx/l*s; e.y+=dy/l*s; e.pull=null; }
-    if(e.z>0||e.vz>0){ e.vz-=3000*dt; e.z+=e.vz*dt; if(e.z<=0){ e.z=0; e.vz=0; } }
+    if(e.z>0||e.vz>0){ e.vz-=3000*dt*(G.dun?.gravityAt?.(e.x,e.y)??1); e.z+=e.vz*dt; if(e.z<=0){ e.z=0; e.vz=0; } }
     // Drive the wind-up from actual closing speed, including a moving hero and wall corrections.
     // Only the original contact check commits a strike. Animation never slows the approach or sets a cooldown.
     const melee=!D.boss&&!D.ranged&&!D.node&&D.dmg>0;
+    const differentFloor=G.dun?.separateLevels?.(e,pl);
     if(melee){
       e.contactWindup=0;
       e.contactRecovery=Math.max(0,(e.contactRecovery||0)-dt/(D.heavy?.46:.34));
     }
-    if(!V.over&&D.dmg>0&&e.z<60&&(melee||e.hitCd<=0)&&!(D.boss&&G.frame&&G.frame.kingOn)){
+    if(!differentFloor&&!V.over&&D.dmg>0&&e.z<60&&(melee||e.hitCd<=0)&&!(D.boss&&G.frame&&G.frame.kingOn)){
       const cx=pl.x-e.x,cy=pl.gy-e.y;
       const distance=D.boss?Math.hypot(cx,cy):Math.hypot(cx,cy/FSY);
       const radius=D.boss?D.r+95:Math.max(D.r+34,125)+30;
@@ -376,26 +420,41 @@ function stepEnemies(dt){
     }
     if(e.stun>0){ e.stun-=dt; e.swing=0; continue; }
     const dx=pl.x-e.x, dy=pl.gy-e.y, l=Math.hypot(dx,dy)||1;
-    if(Math.abs(dx)>4){
-      const facing=dx>0?1:-1;
+    const toward=e.groundPath?.[0]||e.groundTarget;
+    const faceX=toward&&(differentFloor||e.groundTarget&&!D.ranged&&l>210)?toward.x-e.x:dx;
+    if(Math.abs(faceX)>4){
+      const facing=faceX>0?1:-1;
       if(e.gaitStep&&e.f!==facing&&e.gaitMoving)e.gaitTurnAt=RT;
       e.f=facing;
     }
     if(!D.boss&&l>far){ const [x,y]=spawnPos(); e.x=x; e.y=y; continue; }
     if(V.over) continue;
     let go=1;
-    if(D.ranged){ go=l>560?1:l<380?-1:0; e.atk-=dt; if(e.atk<=0&&l<760){ e.atk=rand(2.4,3.4); e.castT=.55;
-        after(.3,()=>{ if(e.dead||G.mode!=='surv') return; const a=Math.atan2(pl.gy-e.y,pl.x-e.x); V.pj.push({orb:true,x:e.x+Math.cos(a)*40,y:e.y+Math.sin(a)*40,vx:Math.cos(a)*520,vy:Math.sin(a)*520,life:3.2,dmg:D.dmg}); sfx('whoosh',1.6,.2); }); } }
-    if(D.boss&&!(G.frame&&G.frame.kingOn)){ e.atk-=dt; if(e.atk<=0){ e.atk=3; e.castT=.9; e.zoneCast=!G.frame; const n=V.t>270?5:3;
-        for(let i=0;i<n;i++){ const a=rand(0,TAU), r=i?rand(140,320):0; V.mk.push({x:pl.x+Math.cos(a)*r,y:pl.gy+Math.sin(a)*r,t:-i*.1,dur:1,r:170,dmg:D.dmg*1.2}); } sfx('click'); } }
+    if(D.ranged&&!differentFloor){ go=l>560?1:l<380?-1:0; e.atk-=dt; if(e.atk<=0&&l<760){ e.atk=rand(2.4,3.4); e.castT=.55;
+        after(.3,()=>{ if(e.dead||G.mode!=='surv'||G.dun?.separateLevels?.(e,pl)) return; const a=Math.atan2(pl.gy-e.y,pl.x-e.x); V.pj.push({orb:true,groundSupport:e.groundSupport,x:e.x+Math.cos(a)*40,y:e.y+Math.sin(a)*40,vx:Math.cos(a)*520,vy:Math.sin(a)*520,life:3.2,dmg:D.dmg}); sfx('whoosh',1.6,.2); }); } }
+    if(!differentFloor&&D.boss&&!(G.frame&&G.frame.kingOn)){ e.atk-=dt; if(e.atk<=0){ e.atk=3; e.castT=.9; e.zoneCast=!G.frame; const n=V.t>270?5:3;
+        for(let i=0;i<n;i++){ const a=rand(0,TAU), r=i?rand(140,320):0; V.mk.push({x:pl.x+Math.cos(a)*r,y:pl.gy+Math.sin(a)*r,groundSupport:e.groundSupport,t:-i*.1,dur:1,r:170,dmg:D.dmg*1.2}); } sfx('click'); } }
     if(e.castT>0&&!D.ranged) go=.2;
-    const sp=D.spd*mul*go*(e.z>0?0:1)*(e.slowT>0?.4:1); e.x+=dx/l*sp*dt; e.y+=dy/l*sp*dt; e.walkT+=Math.abs(go)*dt*(e.slowT>0?.4:1);
+    if(differentFloor&&!toward)go=0;
+    if(e.groundPath?.[0]?.support&&(e.groundSupport||'street')!==(pl.groundSupport||'street'))go=1;
+    const sp=D.spd*mul*go*(e.z>0?0:1)*(e.slowT>0?.4:1);
+    let moveX=dx/l,moveY=dy/l;
+    if((e.groundTarget||e.groundPath?.length)&&go>0){
+      let waypoint=e.groundPath?.[0]||e.groundTarget;
+      if(e.groundPath?.length&&Math.hypot(waypoint.x-e.x,(waypoint.y-e.y)/FSY)<(waypoint.support?10:68)){e.groundPath.shift();waypoint=e.groundPath[0]||e.groundTarget;}
+      if(waypoint){
+        const wx=waypoint.x-e.x,wy=waypoint.y-e.y,len=Math.hypot(wx,wy)||1;
+        moveX=wx/len;moveY=wy/len;
+      }
+    }
+    e.x+=moveX*sp*dt; e.y+=moveY*sp*dt; e.walkT+=Math.abs(go)*dt*(e.slowT>0?.4:1);
     if(e.gaitStep){
       e.gaitRunning=go>0&&l>(D.heavy?1080:800)&&e.slowT<=0;
       e.gaitStep.clock=Math.abs(go)*dt*(e.slowT>0?.4:1);
       e.gaitStep.expected=Math.abs(sp*dt)*Math.hypot(dx/l,dy/l/FSY);
     }
     const lf=Math.hypot(dx,dy/FSY), reach=Math.max(50+D.r,140); if(e.hurtT>0) e.swing=0;
+    if(differentFloor){e.swing=0;e.contactRange=undefined;continue;}
     if(e.swing>0){ e.swing-=dt; if(e.swing<=0&&e.z<60&&Math.hypot(pl.x-e.x,(pl.gy-e.y)/FSY)<reach+40) hurt(D.dmg*dm(),e); }
     else if(lf<reach&&e.z<60&&e.hitCd<=0&&!(D.boss&&G.frame&&G.frame.kingOn)){ if(D.ranged||D.boss){ e.hitCd=.9; hurt(D.dmg*dm(),e); } else { e.hitCd=1.2; e.swing=.32; e.castT=.55; } }
   }
@@ -404,10 +463,10 @@ function stepEnemies(dt){
   for(const e of V.en){ if(e.dead) continue; const k=key(Math.floor(e.x/C),Math.floor(e.y/C)); let L=g.get(k); if(!L) g.set(k,L=[]); L.push(e); }
   for(const e of V.en){ if(e.dead) continue; const cx=Math.floor(e.x/C), cy=Math.floor(e.y/C);
     for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){ const L=g.get(key(cx+i,cy+j)); if(!L) continue;
-      for(const o of L){ if(o.id<=e.id) continue; const dx=o.x-e.x, dy=(o.y-e.y)/FSY, m=(e.d.r+o.d.r)*1.05, d2=dx*dx+dy*dy; if(d2>=m*m||d2<1e-4) continue;
+      for(const o of L){ if(o.id<=e.id) continue; const dx=o.x-e.x, dy=(o.y-e.y)/FSY, m=(e.d.r+o.d.r)*1.05, d2=dx*dx+dy*dy; if(d2>=m*m||d2<1e-4||G.dun?.separateLevels?.(e,o)) continue;
         const d=Math.sqrt(d2), p=(m-d)*.5*Math.min(1,dt*16), ux=dx/d, uy=dy/d, we=e.d.heavy?.2:1, wo=o.d.heavy?.2:1;
         e.x-=ux*p*we; e.y-=uy*p*we*FSY; o.x+=ux*p*wo; o.y+=uy*p*wo*FSY; } }
-    const dx=e.x-pl.x, dy=(e.y-pl.gy)/FSY, m=Math.max(e.d.r+34,125), d2=dx*dx+dy*dy; if(d2<m*m&&!e.d.boss){ const d=Math.sqrt(d2)||1; e.x=pl.x+dx/d*m; e.y=pl.gy+dy/d*m*FSY; } }
+    const dx=e.x-pl.x, dy=(e.y-pl.gy)/FSY, m=Math.max(e.d.r+34,125), d2=dx*dx+dy*dy; if(d2<m*m&&!e.d.boss&&!G.dun?.separateLevels?.(e,pl)){ const d=Math.sqrt(d2)||1; e.x=pl.x+dx/d*m; e.y=pl.gy+dy/d*m*FSY; } }
 }
 // things circling the hero: {a,life,d,v (effect follow point),fx,R,w,hitR,c,h,hit(e,o)}
 function stepOrbs(dt){
@@ -420,29 +479,32 @@ function stepOrbs(dt){
 // lasting areas: {x,y,r,life,tick,fn(e,z),follow,onTick(z),onEnd(z),fx}
 function stepZones(dt){
   for(let i=V.zones.length-1;i>=0;i--){ const z=V.zones[i]; z.t=(z.t||0)+dt; z.acc=(z.acc||0)+dt;
-    if(z.follow){ z.x=pl.x; z.y=pl.gy; } if(z.v){ z.v.x=z.x; z.v.y=z.y-(z.h||0); }
-    while(z.acc>=z.tick){ z.acc-=z.tick; if(z.fn) inCircle(z.x,z.y,z.r,e=>z.fn(e,z)); if(z.onTick) z.onTick(z); }
-    if(z.t>=z.life){ if(z.fx) z.fx.life=0; if(z.onEnd) z.onEnd(z); V.zones.splice(i,1); } }
+    if(z.follow){ z.x=pl.x; z.y=pl.gy; z.groundSupport=pl.groundSupport; } if(z.v){ z.v.x=z.x; z.v.y=z.y-(z.h||0); }
+    const source=z.groundSupport?z:null;
+    while(z.acc>=z.tick){ z.acc-=z.tick; fromEffect(source,()=>{if(z.fn) inCircle(z.x,z.y,z.r,e=>z.fn(e,z)); if(z.onTick) z.onTick(z);}); }
+    if(z.t>=z.life){ if(z.fx) z.fx.life=0; if(z.onEnd) fromEffect(source,()=>z.onEnd(z)); V.zones.splice(i,1); } }
 }
 // projectiles: enemy orbs ({orb}) and the hero's ({d,r,hits:Set when it pierces,home,turn,onHit,onEnd,v,c,h})
 function stepProj(dt){
   for(let i=V.pj.length-1;i>=0;i--){ const p=V.pj[i]; p.life-=dt;
-    if(p.home!==undefined){ if(!p.home||p.home.dead) p.home=nearest(1100)||null;
+    const source=p.groundSupport?p:null;
+    if(p.home!==undefined){ if(!p.home||p.home.dead||G.dun?.separateLevels?.(p,p.home)) p.home=fromEffect(source,()=>nearest(1100))||null;
       if(p.home){ const sp=Math.hypot(p.vx,p.vy), a0=Math.atan2(p.vy,p.vx), a1=Math.atan2(p.home.y-p.y,p.home.x-p.x); let da=Math.atan2(Math.sin(a1-a0),Math.cos(a1-a0)); da=clamp(da,-(p.turn||8)*dt,(p.turn||8)*dt); const a=a0+da; p.vx=Math.cos(a)*sp; p.vy=Math.sin(a)*sp; } }
     p.x+=p.vx*dt; p.y+=p.vy*dt; if(p.v){ p.v.x=p.x; p.v.y=p.y-(p.h??BODY); } if(p.fx&&p.spin!==false){ p.fx.rot=Math.atan2(p.vy,p.vx)+(p.rot0||0); if(p.flipY) p.fx.sy=p.vx<0?-1:1; }
-    if(p.orb){ if(!V.over&&Math.hypot(p.x-pl.x,p.y-pl.gy)<55){ hurt(p.dmg*dm(),p); gl0(p.x,p.y-BODY,80,'#b06bff',.2); p.life=0; } }
-    else { inCircleS(p.x,p.y,p.r??90,e=>{ if(p.life<=0) return; if(p.hits){ if(p.hits.has(e)) return; p.hits.add(e); }
-        if(p.d) dmg(e,p.d,{kb:p.kb??.8,sx:p.x-p.vx,sy:p.y-p.vy,stun:p.stun,slow:p.slow}); hitFx(e,p.c||'#ffffff',p.pw||1); if(p.onHit) p.onHit(e,p); if(!p.hits) p.life=0; });
+    if(p.orb){ if(!V.over&&Math.hypot(p.x-pl.x,p.y-pl.gy)<55&&!G.dun?.separateLevels?.(p,pl)){ hurt(p.dmg*dm(),p); gl0(p.x,p.y-BODY,80,'#b06bff',.2); p.life=0; } }
+    else { fromEffect(source,()=>inCircleS(p.x,p.y,p.r??90,e=>{ if(p.life<=0) return; if(p.hits){ if(p.hits.has(e)) return; p.hits.add(e); }
+        if(p.d) dmg(e,p.d,{kb:p.kb??.8,sx:p.x-p.vx,sy:p.y-p.vy,stun:p.stun,slow:p.slow}); hitFx(e,p.c||'#ffffff',p.pw||1); if(p.onHit) p.onHit(e,p); if(!p.hits) p.life=0; }));
       if(p.c&&p.v&&Math.random()<.6) gl0(p.v.x,p.v.y+rand(-30,30),rand(8,16),p.c,.25,{a:.6}); }
-    if(p.life<=0){ if(p.fx) p.fx.life=0; if(p.onEnd) p.onEnd(p); V.pj.splice(i,1); } }
+    if(p.life<=0){ if(p.fx) p.fx.life=0; if(p.onEnd) fromEffect(source,()=>p.onEnd(p)); V.pj.splice(i,1); } }
 }
 function stepPickups(dt){
   const R=V.mag>0?1e5:320; V.mag-=dt;
   for(let i=V.gems.length-1;i>=0;i--){ const g=V.gems[i], dx=pl.x-g.x, dy=pl.gy-g.y, l=Math.hypot(dx,dy)||1;
+    if(G.dun?.separateLevels?.(g,pl)){g.mag=false;g.s=0;continue;}
     if(!g.mag&&l<R) g.mag=true;
     if(g.mag){ g.s+=(V.mag>0?4000:2600)*dt; g.x+=dx/l*Math.min(l,g.s*dt); g.y+=dy/l*Math.min(l,g.s*dt); }
     if(l<50){ V.acc+=g.v; V.gems.splice(i,1); sfx('click'); } }
-  for(let i=V.items.length-1;i>=0;i--){ const it=V.items[i]; it.t+=dt; if(Math.hypot(pl.x-it.x,pl.gy-it.y)>80) continue; V.items.splice(i,1);
+  for(let i=V.items.length-1;i>=0;i--){ const it=V.items[i]; it.t+=dt; if(Math.hypot(pl.x-it.x,pl.gy-it.y)>80||G.dun?.separateLevels?.(it,pl)) continue; V.items.splice(i,1);
     if(it.k==='heal'){ heal(.25); gl0(pl.x,pl.gy-BODY,200,'#55ff9a',.5,{grow:200,a:.6}); sfx('rise',.5,.4); }
     else { V.mag=1.2; fring(pl.x,pl.gy,2400,'#55ddff',.6,6); sfx('rise',.7,.5); } }
 }
@@ -456,7 +518,9 @@ const dp1=drawParts; drawParts=function(L){ dp1(L); if(L===2&&G.mode==='surv'&&p
 const upd1=update;
 update=function(rdt){ if(G.mode!=='surv') return upd1(rdt); if(G.paused) return;
   pre(rdt); upd1(rdt); post(rdt); updateBossBar(rdt); post_cap(); window.BLOOMK=.55;
-  const k=1-Math.exp(-rdt*(V.camT&&V.camK||9)), ct=lock&&V.camT; cam.ft=99; cam.fx=ct?ct.x:pl.x; cam.fy=ct?ct.y:pl.gy-BODY*.6; cam.fz=(PORTRAIT?ZP:ZL)*(V.zk||1); cam.x=lerp(cam.x,cam.fx,k); cam.y=lerp(cam.y,cam.fy,k); };
+  const k=1-Math.exp(-rdt*(V.camT&&V.camK||9)), ct=lock&&V.camT;
+  const districtScale=lock||V.camT?1:window.PF?.worldView?.cameraScale?.()??1;
+  cam.ft=99; cam.fx=ct?ct.x:pl.x; cam.fy=ct?ct.y:pl.gy-BODY*.6; cam.fz=(PORTRAIT?ZP:ZL)*(V.zk||1)*districtScale; cam.x=lerp(cam.x,cam.fx,k); cam.y=lerp(cam.y,cam.fy,k); };
 const respawn1=respawn; respawn=function(){ if(G.mode==='surv') return; return respawn1(); };
 // the hero is drawn 1.3x in survival so he reads above the crowd (his anchors scale with him)
 const box1=plSprBox; plSprBox=function(s){ const b=box1(s); if(G.mode==='surv'){ const k=V.hsc||1; b.h*=k; b.w*=k; } return b; };
@@ -514,7 +578,13 @@ function eFrame(e){ const F=A.EFR[e.d.img]; if(!F) return null; let a='walk', i=
   const L=F[a], s=L&&spr(`enemy_${e.d.img}_${a}${A.fr2(i+1)}`); if(s) return {s,d:L[i]};
   // a frame that has not arrived yet: stand in with the walk frame instead of a blob
   const w=a!=='walk'&&spr(`enemy_${e.d.img}_walk02`); return w?{s:w,d:F.walk[1]}:null; }
-function drawE(e){ const D=e.d, sc=D.sc, x=e.x, y=e.y, fr=G.foeDraw?null:eFrame(e), ac=CH().acc;
+function paintDying(q){ if(G.foeDying&&G.foeDying(q)) return; const [fw,fh,fa]=q.fr.d, D=q.e.d, k=q.t/q.life, t=q.t, fly=q.vx!=null; ctx.save(); ctx.globalAlpha=fly?Math.min(1,(1-k)*2.5):1-k; if(fly){ ctx.translate(q.e.x+q.vx*t,q.e.y+q.vy*t-(q.vz*t-1400*t*t)-fh*D.sc*.5); ctx.rotate(q.spin*t); ctx.translate(0,fh*D.sc*.5); } else ctx.translate(q.e.x,q.e.y-q.e.z+4-k*40); ctx.scale(q.e.f*D.sc*(1+k*.25),D.sc*(1+k*.25)); ctx.drawImage(tinted(q.fr.s,D.img==='brute'?55:0),-fa*fw,-fh,fw,fh); ctx.restore();
+    if(!lock) glow(fx,q.e.x,q.e.y-D.h*D.sc*.5,D.h*D.sc*.4,'#ffffff',(1-k)*.25); }
+function drawE(e){
+  if(G.dun?.M?.terrainVisible||window.PF?.room?.nativeMap?.terrainVisible)return G.dun.onGround(e.x,e.y,()=>G.dun.drawActor(e,()=>paintEnemy(e)),e);
+  return paintEnemy(e);
+}
+function paintEnemy(e){ const D=e.d, sc=D.sc, x=e.x, y=e.y, fr=G.foeDraw?null:eFrame(e), ac=CH().acc;
   ctx.fillStyle='rgba(0,0,0,.55)'; ctx.beginPath(); ctx.ellipse(x,y+2,D.r*1.55*(1-Math.min(.5,e.z/600)),D.r*.55,0,0,TAU); ctx.fill();
   // the strongest effect light throws his shadow away from it
   if(V.kl){ const L=V.kl, dx=x-L.x, dy=(y-L.y)/FSY, d=Math.hypot(dx,dy)||1, f=Math.max(0,1-d/(L.r*1.5)); if(f>.05&&d>40){ const k=L.s*f, len=D.r*(1.2+3.2*k), ux=dx/d, uy=dy/d*FSY, ul=Math.hypot(ux,uy)||1;
@@ -544,12 +614,12 @@ drawEnemy=function(){ if(G.mode!=='surv') return drawEnemy1();
     fx.strokeStyle=hexA(c,.4+.5*k); fx.lineWidth=6; fx.beginPath(); fx.ellipse(s.x,s.y,r,r*FSY,0,0,TAU); fx.stroke(); glow(fx,s.x,s.y,r*1.3,c,.15+.35*k); }
   for(const m of V.mk){ if(m.t<0) continue; const k=m.t/m.dur; ctx.strokeStyle=`rgba(255,40,80,${.35+.5*k})`; ctx.lineWidth=5; ctx.beginPath(); ctx.ellipse(m.x,m.y,m.r,m.r*.7,0,0,TAU); ctx.stroke();
     ctx.fillStyle=`rgba(255,30,70,${.1+.25*k})`; ctx.beginPath(); ctx.ellipse(m.x,m.y,m.r*k,m.r*.7*k,0,0,TAU); ctx.fill(); glow(fx,m.x,m.y,m.r,'#ff2244',.15+.3*k); }
-  for(const g of V.gems){ const c=g.v>=5?'#ffcf4a':g.v>=2?'#c07aff':'#4ab8d8', s=g.v>=5?13:g.v>=2?9:7, y=g.y-10+Math.sin(RT*4+g.ph)*3;
+  for(const g of V.gems){ const c=g.v>=5?'#ffcf4a':g.v>=2?'#c07aff':'#4ab8d8', s=g.v>=5?13:g.v>=2?9:7, y=g.y+(G.dun?.groundOffset(g.x,g.y,g)||0)-10+Math.sin(RT*4+g.ph)*3;
     ctx.fillStyle=c; ctx.beginPath(); ctx.moveTo(g.x,y-s*1.4); ctx.lineTo(g.x+s,y); ctx.lineTo(g.x,y+s*.9); ctx.lineTo(g.x-s,y); ctx.closePath(); ctx.fill();
     ctx.fillStyle='rgba(255,255,255,.7)'; ctx.beginPath(); ctx.moveTo(g.x,y-s*1.4); ctx.lineTo(g.x+s*.35,y-s*.3); ctx.lineTo(g.x-s*.2,y-s*.1); ctx.closePath(); ctx.fill();
     glow(fx,g.x,y,s*2,c,.14); }
-  for(const it of V.items){ const y=it.y-30+Math.sin(RT*3+it.x)*6, c=it.k==='heal'?'#55ff9a':'#55ddff';
-    ctx.fillStyle='rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(it.x,it.y,26,9,0,0,TAU); ctx.fill();
+  for(const it of V.items){ const foot=it.y+(G.dun?.groundOffset(it.x,it.y,it)||0),y=foot-30+Math.sin(RT*3+it.x)*6, c=it.k==='heal'?'#55ff9a':'#55ddff';
+    ctx.fillStyle='rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(it.x,foot,26,9,0,0,TAU); ctx.fill();
     ctx.fillStyle=c; ctx.beginPath(); if(it.k==='heal'){ ctx.arc(it.x-9,y-6,11,Math.PI,0); ctx.arc(it.x+9,y-6,11,Math.PI,0); ctx.lineTo(it.x,y+16); } else { ctx.arc(it.x,y,18,0,TAU); }
     ctx.closePath(); ctx.fill(); if(it.k==='mag'){ ctx.strokeStyle='#05030a'; ctx.lineWidth=5; ctx.beginPath(); ctx.arc(it.x,y,9,Math.PI,0); ctx.stroke(); }
     glow(fx,it.x,y,60,c,.6+.2*Math.sin(RT*6)); }
@@ -559,10 +629,16 @@ drawEnemy=function(){ if(G.mode!=='surv') return drawEnemy1();
     if(!s.rock) glow(fx,s.x,s.y-s.z,s.s*1.6,s.c||sc,.4*a); }
   ctx.globalAlpha=1;
   // the hero stands out in the crowd: a ring of his colour on the floor
-  if(pl.visible&&pl.gy!=null&&!(lock&&window.MK&&MK.on())){ const c=CCOL[pl.cls]; ctx.fillStyle='rgba(0,0,0,.45)'; ctx.beginPath(); ctx.ellipse(pl.x,pl.gy,88,88*FSY,0,0,TAU); ctx.fill(); ctx.fillStyle=hexA(c,.3+.08*Math.sin(RT*5)); ctx.beginPath(); ctx.ellipse(pl.x,pl.gy,88,88*FSY,0,0,TAU); ctx.fill();
-    fx.strokeStyle=hexA(c,1); fx.lineWidth=8; fx.beginPath(); fx.ellipse(pl.x,pl.gy,88+5*Math.sin(RT*5),(88+5*Math.sin(RT*5))*FSY,0,0,TAU); fx.stroke(); fx.strokeStyle=hexA('#ffffff',.6); fx.lineWidth=2.5; fx.stroke(); glow(fx,pl.x,pl.gy,112,c,.3); }
-  for(const q of V.dying){ if(G.foeDying&&G.foeDying(q)) continue; const [fw,fh,fa]=q.fr.d, D=q.e.d, k=q.t/q.life, t=q.t, fly=q.vx!=null; ctx.save(); ctx.globalAlpha=fly?Math.min(1,(1-k)*2.5):1-k; if(fly){ ctx.translate(q.e.x+q.vx*t,q.e.y+q.vy*t-(q.vz*t-1400*t*t)-fh*D.sc*.5); ctx.rotate(q.spin*t); ctx.translate(0,fh*D.sc*.5); } else ctx.translate(q.e.x,q.e.y-q.e.z+4-k*40); ctx.scale(q.e.f*D.sc*(1+k*.25),D.sc*(1+k*.25)); ctx.drawImage(tinted(q.fr.s,D.img==='brute'?55:0),-fa*fw,-fh,fw,fh); ctx.restore();
-    if(!lock) glow(fx,q.e.x,q.e.y-D.h*D.sc*.5,D.h*D.sc*.4,'#ffffff',(1-k)*.25); }
+  if(pl.visible&&pl.gy!=null&&!(lock&&window.MK&&MK.on())){
+    const mark=()=>{const c=CCOL[pl.cls]; ctx.fillStyle='rgba(0,0,0,.45)'; ctx.beginPath(); ctx.ellipse(pl.x,pl.gy,88,88*FSY,0,0,TAU); ctx.fill(); ctx.fillStyle=hexA(c,.3+.08*Math.sin(RT*5)); ctx.beginPath(); ctx.ellipse(pl.x,pl.gy,88,88*FSY,0,0,TAU); ctx.fill();
+      fx.strokeStyle=hexA(c,1); fx.lineWidth=8; fx.beginPath(); fx.ellipse(pl.x,pl.gy,88+5*Math.sin(RT*5),(88+5*Math.sin(RT*5))*FSY,0,0,TAU); fx.stroke(); fx.strokeStyle=hexA('#ffffff',.6); fx.lineWidth=2.5; fx.stroke(); glow(fx,pl.x,pl.gy,112,c,.3);};
+    if(G.dun?.drawActor)G.dun.drawActor(pl,mark);else mark();
+  }
+  for(const q of V.dying){
+    if(G.dun?.M?.terrain?.dispatchHall&&G.dun.M.terrainVisible){
+      G.dun.onGround(q.e.x,q.e.y,()=>G.dun.drawActor(q.e,()=>paintDying(q)),q.e);
+    }else paintDying(q);
+  }
   ctx.globalAlpha=1;
   // recolour one enemy frame a frame ahead of need (the first use of a frame costs a pixel loop; a crowd going into its hurt frames at once would hitch)
   if(!G.foeDraw&&V.warmCh!==V.ch){ V.warmCh=V.ch; V.warm=[]; for(const im in A.EFR) for(const a of ['hurt','attack','walk']){ const L=A.EFR[im][a]; if(L) for(let i=0;i<L.length;i++) V.warm.push([`enemy_${im}_${a}${A.fr2(i+1)}`,im==='brute'?55:0]); } }
@@ -574,12 +650,14 @@ drawEnemy=function(){ if(G.mode!=='surv') return drawEnemy1();
 // stickman option: the dark skeleton needs an edge of its class colour to read on the dark floor
 const dpb1=drawPlayerBody; drawPlayerBody=function(g){ if(G.mode==='surv'&&A.STK()&&!plSprites()){ g.save(); g.shadowColor=CCOL[pl.cls]; g.shadowBlur=14; dpb1(g); g.restore(); return; } dpb1(g); };
 const drawPlayer1=drawPlayer;
-drawPlayer=function(){ drawPlayer1(); if(G.mode!=='surv') return;
+drawPlayer=function(){
+  if(G.mode==='surv'&&G.dun?.drawActor)G.dun.drawActor(pl,drawPlayer1);else drawPlayer1();
+  if(G.mode!=='surv') return;
   for(const e of V.sorted||[]) if(e.y>(pl.gy??pl.y)) drawE(e);
   if(G.sv.cine) G.sv.cine.drawWorld();
   /* enemy shots: big, hot red-pink with a tail and a mark on the floor under them, so they read against every zone's floor */
-  for(const p of V.pj) if(p.orb){ const y=p.y-BODY, l=Math.hypot(p.vx,p.vy)||1, tx=p.x-p.vx/l*110, ty=y-p.vy/l*110;
-    ctx.fillStyle='rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(p.x,p.y,34,34*FSY,0,0,TAU); ctx.fill(); fx.strokeStyle=hexA('#ff3a6a',.7); fx.lineWidth=4; fx.beginPath(); fx.ellipse(p.x,p.y,40,40*FSY,0,0,TAU); fx.stroke();
+  for(const p of V.pj) if(p.orb){ const foot=p.y+(G.dun?.groundOffset(p.x,p.y,p)||0), y=foot-BODY, l=Math.hypot(p.vx,p.vy)||1, tx=p.x-p.vx/l*110, ty=y-p.vy/l*110;
+    ctx.fillStyle='rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(p.x,foot,34,34*FSY,0,0,TAU); ctx.fill(); fx.strokeStyle=hexA('#ff3a6a',.7); fx.lineWidth=4; fx.beginPath(); fx.ellipse(p.x,foot,40,40*FSY,0,0,TAU); fx.stroke();
     const g=fx.createLinearGradient(tx,ty,p.x,y); g.addColorStop(0,hexA('#ff3a6a',0)); g.addColorStop(1,hexA('#ff7a9a',.85)); fx.strokeStyle=g; fx.lineCap='round'; fx.lineWidth=22; fx.beginPath(); fx.moveTo(tx,ty); fx.lineTo(p.x,y); fx.stroke();
     glow(fx,p.x,y,80,'#ff2a5a',.9); glow(fx,p.x,y,26,'#ffffff',1); ctx.fillStyle='#3a0614'; ctx.beginPath(); ctx.arc(p.x,y,15,0,TAU); ctx.fill(); ctx.strokeStyle='#ff5a7a'; ctx.lineWidth=4; ctx.stroke(); }
   if(G.inv>0&&!lock&&!V.dash) glow(fx,pl.x,pl.gy-BODY,180,'#ff2244',G.inv*.5);
@@ -603,10 +681,14 @@ function drawNumbers(g,ultimateHits=false){
 }
 const drawHUD1=drawHUD;
 drawHUD=function(){ if(G.mode!=='surv') return drawHUD1();
-  applyCam(ctx); if(pl.visible&&pl.gy!=null&&plSprites()&&!plFrame().rigid) heroOver();
+  applyCam(ctx); if(pl.visible&&pl.gy!=null&&plSprites()&&!plFrame().rigid){
+    if(G.dun?.drawActor)G.dun.drawActor(pl,heroOver);else heroOver();
+  }
   drawNumbers(ctx); ctx.globalAlpha=1; applyCam(ctx);
-  if(!lock&&pl.gy!=null){ const w=110, x=pl.x-w/2, y=pl.gy+30, k=clamp(G.hp/A.maxHp(),0,1); ctx.fillStyle='rgba(0,0,0,.7)'; ctx.fillRect(x-3,y-3,w+6,16);
-    ctx.fillStyle=RT-(V.hurtT||-9)<.18?'#ffffff':k<.3?'#ff2a3a':'#ff5a6a'; ctx.fillRect(x,y,w*k,10); }
+  if(!lock&&pl.gy!=null){ const bar=()=>{const w=110, x=pl.x-w/2, y=pl.gy+30, k=clamp(G.hp/A.maxHp(),0,1); ctx.fillStyle='rgba(0,0,0,.7)'; ctx.fillRect(x-3,y-3,w+6,16);
+    ctx.fillStyle=RT-(V.hurtT||-9)<.18?'#ffffff':k<.3?'#ff2a3a':'#ff5a6a'; ctx.fillRect(x,y,w*k,10);};
+    if(G.dun?.drawActor)G.dun.drawActor(pl,bar);else bar();
+  }
   // letterbox (ultimates) and a compact hit counter under the timer, so it never covers the field
   ctx.setTransform(1,0,0,1,0,0);
   if(ov.lb>.01){ ctx.fillStyle='#000'; const b=H*.05*ov.lb; ctx.fillRect(0,0,W,b); ctx.fillRect(0,H-b,W,b); }
@@ -825,14 +907,24 @@ function hud(){
   if(V.lv!==SV().lv) buildBar();
   { const u=$('.ul'); u.classList.toggle('rd',V.ug>=100); u.style.setProperty('--u',V.ug+'%'); }
   { const d=$('.dsh'), k=clamp((V.dcd||0)/dashCd(),0,1); d.style.setProperty('--u',k*100+'%'); d.classList.toggle('cd',k>0); }
-  $('.me b').textContent=`${NAMES[pl.cls]} · Lv ${SV().lv}`; $('.xb i').style.width=(SV().exp/A.needExp(SV().lv)*100)+'%';
-  $('.hpb i').style.width=clamp(G.hp/A.maxHp(),0,1)*100+'%'; $('.hpb span').textContent=`${Math.max(0,Math.round(G.hp))} / ${A.maxHp()}`;
+  const name=$('.me b'),title=`${NAMES[pl.cls]} · Lv ${SV().lv}`;
+  if(name.textContent!==title)name.textContent=title;
+  $('.xb i').style.width=(SV().exp/A.needExp(SV().lv)*100)+'%';
+  const maximum=A.maxHp(),health=$('.hpb span'),hpText=`${Math.max(0,Math.round(G.hp))} / ${maximum}`;
+  $('.hpb i').style.width=clamp(G.hp/maximum,0,1)*100+'%';
+  if(health.textContent!==hpText)health.textContent=hpText;
   $('.ub i').style.width=V.ug+'%'; $('.ub').classList.toggle('full',V.ug>=100);
-  $('.tm').textContent=mmss(Math.max(0,DUR-V.t)); $('.kc').innerHTML=`<span>${CH().name}</span><b>처치 ${V.kills}</b>`;
+  // The district HUD supplies its own objective and kill/supply counts.
+  if(!G.dun?.on){
+    $('.tm').textContent=mmss(Math.max(0,DUR-V.t)); $('.kc').innerHTML=`<span>${CH().name}</span><b>처치 ${V.kills}</b>`;
+  }
   const C=CLS[pl.cls];
   for(const c of cells){ if(!c.id||!SK[c.id]||!A.unlocked(c.id)) continue; let k=0;
     if(c.k==='basic') k=C?Math.max(0,V.bcd)/C.basic.cd():0; else if(c.k==='u'){ k=V.ug>=100?0:.55; c.el.classList.toggle('rd',V.ug>=100); c.el.style.setProperty('--u',V.ug+'%'); } else if(SK[c.id].cd) k=(V.cd[c.id]||0)/A.cdOf(c.id);
-    if(c.cs) c.cs.textContent=c.k==='s'&&(V.cd[c.id]||0)>.05?Math.ceil(V.cd[c.id]):'';
+    if(c.cs){
+      const remaining=c.k==='s'&&(V.cd[c.id]||0)>.05?String(Math.ceil(V.cd[c.id])):'';
+      if(c.cs.textContent!==remaining)c.cs.textContent=remaining;
+    }
     k=clamp(k,0,1); c.el.classList.toggle('rdy',k<=0&&c.k==='s'); c.cd.style.background=k>0?`conic-gradient(rgba(0,0,0,.7) ${k*360}deg, transparent 0)`:'none'; } }
 // joystick: press anywhere and drag (touch or mouse)
 const bs=joyEl.querySelector('.bs'), kn=joyEl.querySelector('.kn'), JR=50;
@@ -966,7 +1058,7 @@ function restoreCharacter(){
   if(pl.cls!==SV().cls) setClass(SV().cls,true);
   if(G.mode==='menu') A.menuRender();
 }
-G.sv={V,A,SK,BODY,CH,DASH_ID,doDash,CHAP,EN,registerMonster:foes.registerMonster,registerBoss:foes.registerBoss,encounterFoes:foes.list,CLS,CLS_ORDER,CCOL,NAMES,spawn,shock1,inView,FSY,draw:(life,fn,delay=0)=>V.draws.push({t0:RT+delay,life,fn}),nearest,countIn,densest,angTo,face,seq,dmg,hitFx,inCircle,inCircleS,inSector,inLine,sfx,view,onScreen,tdV,dropFx,ultStart,ultStop,ultHit,addVfx,burst,fring,heal,hurt,drawNumbers,
+G.sv={V,A,SK,BODY,CH,DASH_ID,doDash,CHAP,EN,registerMonster:foes.registerMonster,registerBoss:foes.registerBoss,encounterFoes:foes.list,CLS,CLS_ORDER,CCOL,NAMES,canTarget:e=>!outOfReach(e),fireProjectile:p=>launch(V.pj,p),addZone:z=>launch(V.zones,z),spawn,shock1,inView,FSY,draw:(life,fn,delay=0)=>V.draws.push({t0:RT+delay,life,fn}),nearest,countIn,densest,angTo,face,seq,dmg,hitFx,inCircle,inCircleS,inSector,inLine,sfx,view,onScreen,tdV,dropFx,ultStart,ultStop,ultHit,addVfx,burst,fring,heal,hurt,drawNumbers,
   fmtN,profiles,classReady,registerCharacter,restoreCharacter,
   reg(c,def){ commitClass(c,bindClass(c,def)); refreshClass(c); }};
 // Classic built-in scripts run in insertion order. Packs can use their skills and effects.

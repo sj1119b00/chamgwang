@@ -112,12 +112,13 @@
     }
   }
   function strike(e,d,source,opts={},flash=1){
+    if(!X.canTarget(e))return;
     const prior=e.flash||0;
     X.dmg(e,d,{kb:.18,sx:source.x,sy:source.y,...opts});
     if(flash<1)e.flash=Math.max(prior,Math.min(flash,e.flash));
   }
   function nearby(origin,radius){
-    return V.en.filter(e=>!e.dead&&distance(origin,e)<=radius+e.d.r);
+    return V.en.filter(e=>!e.dead&&X.canTarget(e)&&distance(origin,e)<=radius+e.d.r);
   }
   // ---- A group helpers (thrown-dagger family: as_fan, as_return, as_ricochet, as_warrant) ----
   // Steel and indigo-violet. Every line a skill draws in one frame shares one ribbon per layer.
@@ -130,7 +131,7 @@
   // enemies are set down in range along their own bearing, so the cast is filmed on bodies instead of empty air.
   const aForced=id=>(V.cd[id]||0)>0;
   function aStage(R){
-    const live=V.en.filter(e=>!e.dead&&!e.d.boss).sort((a,b)=>distance(hero(),a)-distance(hero(),b)).slice(0,5);
+    const live=V.en.filter(e=>!e.dead&&!e.d.boss&&X.canTarget(e)).sort((a,b)=>distance(hero(),a)-distance(hero(),b)).slice(0,5);
     if(!live.length)return null;
     const src=hero(),a=facing(src,live[0]),spot=[[0,0],[230,-220],[210,230],[440,-30],[-50,360]];
     live.forEach((e,i)=>{
@@ -499,7 +500,7 @@
   // range there, the nearest few enemies are set down ahead (spread for a line, packed for a group) so the cast lands on bodies.
   const bForced=id=>(V.cd[id]||0)>0;
   function bStage(R,packed){
-    const live=V.en.filter(e=>!e.dead&&!e.d.boss).sort((a,b)=>distance(hero(),a)-distance(hero(),b)).slice(0,6);
+    const live=V.en.filter(e=>!e.dead&&!e.d.boss&&X.canTarget(e)).sort((a,b)=>distance(hero(),a)-distance(hero(),b)).slice(0,6);
     if(!live.length)return null;
     const src=hero(),a=facing(src,live[0]);
     const spot=packed?[[0,0],[90,-80],[70,95],[-80,60],[-60,-95],[150,10]]:[[0,0],[160,-60],[120,80],[300,20],[-60,-110],[240,-150]];

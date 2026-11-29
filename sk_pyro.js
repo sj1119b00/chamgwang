@@ -66,7 +66,7 @@ function firebolt(x0,y0,a,d,home){ const sp=2400, p={x:x0,y:y0,vx:Math.cos(a)*sp
     after(.6,()=>embers(ex+ux*70,ey+uy*70,30,5,40));
     inCircle(ex,ey,150,q=>{ if(q!==e) blow(q,d*.5,{from:[ex,ey],dist:150,up:300},.9,{sx:ex,sy:ey},.5); }); };
   p.onEnd=p=>{ if(!p.hitAny){ K.vblast(p.x,p.y,{s:70,z:BODY*.5,pal:PF,smoke:0,dur:.35,fire:.22,rise:40}); K.sparks(p.x,p.y,BODY*.5,{pal:PF,n:6,dir:fdir(p.vx,p.vy),spread:.6,sp:[300,900],up:200,life:[.15,.35]}); } };
-  V.pj.push(p); return p; }
+  RPG.sv.fireProjectile(p); return p; }
 // TWISTER: a small hollow whirl of fire drawn straight on the volume renderer so that its colour can move through the three heats
 // (crimson -> orange -> gold, a step every 1.2 s) while its size stays exactly what it was born with. It goes out from the foot upward.
 const TST=[PD,PF,PG];
@@ -155,7 +155,7 @@ const SKILL={
       inCircle(ix+ca*70,iy+sa*70,210,o=>{ blow(o,d*.4,{dir:jd+(h01(o.x)-.5)*.8,dist:340,up:1200},T,{sx:x1,sy:y1}); sear(o,jd,1.2); });
       hitstop=Math.max(hitstop,.07); trauma=Math.min(1,trauma+.4); sfx('boom',1,.7); });
     after(.5,()=>{ for(let i=0;i<4;i++){ const u=.15+i*.24; embers(mix(x0,x1,u),mix(y0,y1,u),30,3,40); } });
-    V.zones.push({x:(x0+x1)/2,y:(y0+y1)/2,r:0,life:T,tick:.3,onTick:()=>inLine(x0,y0,x1,y1,70,o=>{ dmg(o,d*.35,{kb:.2}); burn(o,.9); })});
+    RPG.sv.addZone({x:(x0+x1)/2,y:(y0+y1)/2,r:0,life:T,tick:.3,onTick:()=>inLine(x0,y0,x1,y1,70,o=>{ dmg(o,d*.35,{kb:.2}); burn(o,.9); })});
     after(.06,()=>{ let hn=0; inLine(x0,y0,x1,y1,95,o=>{ const sd=((o.x-x0)*-sa+(o.y-y0)*ca)>=0?1:-1, nd=fdir(-sa*sd,ca*sd); blow(o,d,{dir:nd,dist:330,up:1000},T,{sx:x0,sy:y0}); if(hn++<5) sear(o,nd,1.2); }); }); }},
   // FIRE PILLAR (a vertical column): a gold ring closes on the floor under each of three, following it - then a column stands up through it: a crimson
   // whirl winding round its foot, the orange body, a white-gold thread up its heart. Each column has its own girth, height and twist. The body is
@@ -267,7 +267,7 @@ const SKILL={
         [-.7,0,.7].forEach((o,i)=>{ const b=a+o*half; K.coolLine(pl.x+Math.cos(b)*R*.28,pl.gy+Math.sin(b)*R*.28,pl.x+Math.cos(b)*R*(.9-.12*Math.abs(o)),pl.gy+Math.sin(b)*R*(.9-.12*Math.abs(o)),{w:46,pal:PF,life:1.8,grow:.08,hot:.75,start:.15,shed:i?0:undefined}); });
         linger(ex,ey,4,R*.26,a*3+1,{dur:.6,step:.22,h:210});
         inSector(pl.x,pl.gy,a,R,half,o=>{ if(o.dead) return; const kn={from:[pl.x,pl.gy],dist:260,up:700}; fling(o,kn); K.knock(o,kn); sear(o,fdir(o.x-pl.x,o.y-pl.gy),1.1); }); }); }
-    V.zones.push({follow:true,r:0,life:DUR,tick:.1,onTick:()=>{ const t=nearest(R+60); if(t){ const b=flat(angTo(t)); a+=clamp(Math.atan2(Math.sin(b-a),Math.cos(b-a)),-.3,.3); face(a); }
+    RPG.sv.addZone({follow:true,r:0,life:DUR,tick:.1,onTick:()=>{ const t=nearest(R+60); if(t){ const b=flat(angTo(t)); a+=clamp(Math.atan2(Math.sin(b-a),Math.cos(b-a)),-.3,.3); face(a); }
       inSector(pl.x,pl.gy,a,R,half,o=>{ dmg(o,d,{kb:0}); if(o.dead) return; burn(o,1.4,2); if(RT-(o.pyB||-9)>.45){ o.pyB=RT; K.knock(o,{dist:190,up:520}); sear(o,fdir(o.x-pl.x,o.y-pl.gy),1); } }); }}); }},
   // FIRE TORNADO (a small funnel): hollow whirls stand up where they are thickest (never on top of him), keep the size they were born with, and go
   // through three heats - crimson, orange, gold - before they go out from the foot upward. Bright ribbons wind up them, a skirt of fire and dust turns
@@ -288,10 +288,10 @@ const SKILL={
         if(RT-(o.pyT||-9)>.55){ o.pyT=RT; const dx=o.x-z.x, dy=o.y-z.y, dl=Math.hypot(dx,dy)||1, tp=[]; K.knock(o,{dir:fdir(-dy-dx*.8,dx-dy*.8),dist:170,up:1500}); sear(o,fdir(-dx,-dy),.9);
           for(let i=0;i<=7;i++){ const u=i/7, b=Math.atan2(dy,dx)+u*1.5, rr=dl*(1-u*.85); tp.push({x:z.x+Math.cos(b)*rr,y:z.y+Math.sin(b)*rr,z:o.h*.4+u*u*v.h*.3}); }
           wisp(tp,{w:50,dur:.42,pal:PD,draw:.16,hold:.1}); } };
-      z.onTick=z=>{ z.px=z.x; z.py=z.y; let t=null, bd=1e9; for(const o of V.en){ if(o.dead) continue; const q=Math.hypot(o.x-z.x,o.y-z.y); if(q<bd){ bd=q; t=o; } }
+      z.onTick=z=>{ z.px=z.x; z.py=z.y; let t=null, bd=1e9; for(const o of V.en){ if(o.dead||!X.canTarget(o)) continue; const q=Math.hypot(o.x-z.x,o.y-z.y); if(q<bd){ bd=q; t=o; } }
         if(t&&bd>30){ const b=Math.atan2(t.y-z.y,t.x-z.x), s=Math.min(70,bd); z.x+=Math.cos(b)*s; z.y+=Math.sin(b)*s; } const p=keep(z.x,z.y); z.x=p[0]; z.y=p[1]; };
       z.onEnd=z=>{ w.dead=true; Lt.hold=0; K.vsmoke(z.x,z.y,{s:150,z:v.h*.6,dur:1,a:.32,rise:300}); K.sparks(z.x,z.y,v.h*.5,{pal:PG,n:12,sp:[200,800],up:1100,life:[.3,.7]}); K.cool(z.x,z.y,{kind:'scorch',r:150,pal:PF,life:1.8,start:.3,light:0}); };
-      V.zones.push(z); } }},
+      RPG.sv.addZone(z); } }},
   // SUPERNOVA (a star of rays): fire is pressed to a point over his head for .4 s - then it leaves him along the floor as seven rays (nine when evolved),
   // each with a white-gold thread in it, aimed at the nearest of them; what they pierce burns and is thrown back. The rays stay as cooling cuts.
   py_nova:{fn(id){ const R=EVO(id)?760:620; if(countIn(R)<8&&!ordered(id)) return false; const d=D(id), n=EVO(id)?9:7, zs=BODY*1.7;
@@ -557,7 +557,7 @@ function ultStorm(id){ timers.length=0; ultStart(id); const Cn=X.cine, {hw,hh}=v
       { const want=td<.56?Math.floor(td*260*(GFX.QK||1)):0; let n=0; while(tn<want&&n++<14){ tn++; const a=hash1(tn*1.7)*TAU, zc=HT*st.cut, rad=mix(250,RTOP,Math.pow(st.cut,1.4)), v=1500+1500*hash1(tn*3.9);
           GFX.pt({x:cx+Math.cos(a)*rad,y:cy+Math.sin(a)*rad*FSY,z:zc+hash1(tn*5.3)*160,vx:(-Math.sin(a)*DIR*.8+Math.cos(a)*.6)*v*1.6,vy:(Math.cos(a)*DIR*.8+Math.sin(a)*.6)*v*1.6*FSY,vz:100+300*hash1(tn*7.1),g:700,drag:1.6,life:.3+hash1(tn*2.3)*.25,s:tn%4?4:7,m:3,len:.03,c:GFX.rgb(tn%3?PG.m:PG.h),c3:PG.h,c2:PF.b,L:3}); } }
       // the thrown bodies fly their arcs
-      if(st.fly){ const tf=t-st.fly0; for(const q of st.fly){ const e=q.e; if(q.done){ if(q.ps.length&&(q.dt+=dt)>.016){ q.dt=0; q.ps.shift(); } continue; } if(e.dead){ q.done=true; continue; } const u=sat(tf/q.T), eo=1-(1-u)*(1-u);
+      if(st.fly){ const tf=t-st.fly0; for(const q of st.fly){ const e=q.e; if(q.done){ if(q.ps.length&&(q.dt+=dt)>.016){ q.dt=0; q.ps.shift(); } continue; } if(e.dead||!X.canTarget(e)){ q.done=true; continue; } const u=sat(tf/q.T), eo=1-(1-u)*(1-u);
           e.x=q.x+q.ux*q.D*eo; e.y=q.y+q.uy*q.D*eo*FSY; e.z=q.z*(1-u)+q.ap*4*u*(1-u); e.vz=3000*dt+.01; e.kx=e.ky=0; e.stun=Math.max(e.stun,.5);
           q.ps.push({x:e.x,y:e.y,z:e.z+e.h*.5}); if(q.ps.length>14) q.ps.shift();
           if(u>=1){ q.done=true; e.z=0; e.vz=0; K.dust(e.x,e.y,{n:3,dir:Math.atan2(q.uy,q.ux),spread:.5,sp:[200,520],a:.4,s:.9,life:.6}); V.blast=null; ultHit(e,Dm,cx,cy); } } }
@@ -855,7 +855,7 @@ function ultWings(id){ timers.length=0; ultStart(id); const Cn=X.cine, {hw,hh}=v
   // ---- one clock for everything that moves
   V.ultTick=dt=>{ t+=dt; W.t=t; eh=0; W.hot=sat(t/TL)*.8; burnTick(dt);
     while(vn<4&&t>=WR0+WFP*(.25+vn)) volley(vn++);
-    for(const q of W.fly){ const e=q.e; if(q.done){ if(q.ps.length&&(q.dt+=dt)>.016){ q.dt=0; q.ps.shift(); } continue; } if(e.dead){ q.done=true; continue; } const u=sat((t-q.t0)/q.T), eo=1-(1-u)*(1-u);
+    for(const q of W.fly){ const e=q.e; if(q.done){ if(q.ps.length&&(q.dt+=dt)>.016){ q.dt=0; q.ps.shift(); } continue; } if(e.dead||!X.canTarget(e)){ q.done=true; continue; } const u=sat((t-q.t0)/q.T), eo=1-(1-u)*(1-u);
       e.x=q.x+q.ux*q.D*eo; e.y=q.y+q.uy*q.D*eo*FSY; e.z=q.z*(1-u)+q.ap*4*u*(1-u); e.vz=3000*dt+.01; e.kx=e.ky=0; e.stun=Math.max(e.stun,.5);
       q.ps.push({x:e.x,y:e.y,z:e.z+e.h*.5}); if(q.ps.length>12) q.ps.shift();
       if(u>=1){ q.done=true; e.z=0; e.vz=0; K.dust(e.x,e.y,{n:3,dir:Math.atan2(q.uy,q.ux),spread:.5,sp:[200,520],a:.4,s:.9,life:.6}); } }

@@ -886,7 +886,7 @@
         if(dive?(Math.abs(across)>r*.32||along>r*.6||along< -r*1.55):phase>3.65) continue;
         const hitTime=dive?draw*sat(.76+.5*along/r):.04+.15*phase/3.65;
         after(hitTime,()=>{
-          if(e.dead) return;
+          if(e.dead||!X.canTarget(e)) return;
           X.dmg(e,Math.min(damage*.025,e.hp*.20),{crit:true,kb:0,stun:.26});
           e.flash=.52;
           if(accents++<2 && e!==run?.target) K.ehit(e,{pal:p,pw:.62,dir,ring:0,light:0});

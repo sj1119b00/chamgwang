@@ -45,10 +45,11 @@ lamp.fillStyle=pool;lamp.fillRect(0,0,192,192);
 // 쉼터의 뒤쪽에 놓이는 낮은 구조물. 들길 중앙과 주민에게 다가갈 바닥을 비워 둔다.
 const back=drawBackground_prep;
 drawBackground_prep=function(){
-  back(); if(!F.M||RPG.mode!=='surv') return;
+  back(); if(!F.M||RPG.mode!=='surv'||F.M.terrainVisible&&F.M.environmentArtReady) return;
   applyCam(ctx);
   for(const z of F.safeZones){
     if(!z.kind||Math.abs(z.x-cam.x)>X.view().hw+800||Math.abs(z.y-cam.y)>X.view().hh+800) continue;
+    ctx.save();ctx.translate(0,RPG.dun.groundOffset?.(z.x,z.y)||0);
     ctx.drawImage(light,z.x-z.r*1.36,z.y-z.r*1.08,z.r*2.72,z.r*2.16);
     ctx.drawImage(light,z.x+55,z.y-330,580,420);
     const regional=F.M.regional,design=regional?.design;
@@ -70,6 +71,7 @@ drawBackground_prep=function(){
       const w=p.h*im.naturalWidth/im.naturalHeight;
       ctx.drawImage(im,z.x+p.dx-w/2,z.y+p.dy-p.h,w,p.h);
     }
+    ctx.restore();
   }
   ctx.setTransform(1,0,0,1,0,0);
 };

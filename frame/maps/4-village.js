@@ -1,5 +1,7 @@
 PF.regionMaps.register(4, 'village', {
   "name": "증인들의 반원 의회",
+  "worldScene":{"biome":"eliteVillage","grade":[.007,-.018],"terraces":[[3450,1050,1230,805,124],[4690,2720,890,710,64]],
+    "buildingTypes":["portal","witness","spire","awning","orrery","witness"],"court":"assembly"},
   "size": [69, 40],
   "sites": {"I": [6, 29], "F": [61, 29], "N": [35, 36], "P": [13, 23], "C": [20, 19], "H": [34, 10], "S": [50, 19], "A": [23, 28], "B": [35, 24], "D": [47, 28]},
   "streets": ["I P C H S F", "I A B D F", "A N D", "C B S", "H B"],

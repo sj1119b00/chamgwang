@@ -1,5 +1,7 @@
 PF.regionMaps.register(1, 'village', {
   "name": "귀환자의 결투 마당",
+  "worldScene":{"biome":"anarchyVillage","grade":[.011,-.023],"terraces":[[2860,1690,1140,785,108],[4200,2600,830,675,78]],
+    "buildingTypes":["gate","crane","awning","kiln","gate","awning"],"court":"duel"},
   "size": [59, 45],
   "sites": {"I": [6, 35], "F": [53, 9], "N": [50, 39], "P": [10, 23], "C": [19, 29], "H": [23, 11], "S": [42, 26], "A": [29, 32], "B": [28, 17], "D": [39, 12]},
   "streets": ["I C A N", "P C H D F", "I P", "A B D", "B S N", "S F"],

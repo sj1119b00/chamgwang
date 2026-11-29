@@ -53,6 +53,7 @@ function build(ch){
   const authored=maps&&['field','rematch','hard'].includes(run?.kind);
   const no=authored?maps.number(run.zone):ZONES[ch].no;
   const X0=pl.x,Y0=pl.gy, regional=authored?maps.field(no,X0,Y0):null;
+  const terrain=regional&&window.PF.worldTerrain?.build(regional);
   const zk=regional?'z'+(no||6):ZK[ch];
   const Z=regional&&!no?{...ZONES[ch],no:0,name:'남부 관제시설',king:'아르카디아',kingEn:'ARCADIA',acc:'#a9e1e2'}:ZONES[ch];
   const R=rng(9173+(regional?no:ch)*7919),mir=ch%2?-1:1;
@@ -65,9 +66,14 @@ function build(ch){
   roads.push([B.l+700,Y0-1000,B.r-700,Y0-1000,480],[X0+2300*mir,Y0-1000,X0+2300*mir,Y0-5600,480]);}
   const plazas=[{x:X0,y:Y0,r:900,k:'start'},...nodes.map(n=>({x:n.x,y:n.y,r:760,k:'node'}))];
   if(regional) for(const z of regional.shelters) plazas.push({...z,r:z.r+220,k:'rest'});
-  const free=(x,y,m)=>!regional?.terrain.some(t=>Math.hypot((x-t.x)/(t.rx+m),(y-t.y)/(t.ry+m*FSY))<1)&&x>B.l+260&&x<B.r-260&&y>B.t+260&&y<B.b-200&&fd(x,y,arena.x,arena.y)>(regional?maps.radius(arena,Math.atan2((y-arena.y)/FSY,x-arena.x)):RA)+m&&!plazas.some(p=>fd(x,y,p.x,p.y)<p.r+m);
+  const free=(x,y,m)=>(!terrain||terrain.walkable(x,y,60))&&!regional?.terrain.some(t=>Math.hypot((x-t.x)/(t.rx+m),(y-t.y)/(t.ry+m*FSY))<1)&&x>B.l+260&&x<B.r-260&&y>B.t+260&&y<B.b-200&&fd(x,y,arena.x,arena.y)>(regional?maps.radius(arena,Math.atan2((y-arena.y)/FSY,x-arena.x)):RA)+m&&!plazas.some(p=>fd(x,y,p.x,p.y)<p.r+m);
   // supply caches and record terminals sit off the main road, inside the blocks
   const chests=[], logs=[];
+  const courts=regional?.design.galleries;
+  if(courts){
+    for(const [id,dx,dy] of courts.caches){const p=regional.sites[id];chests.push({x:p.x+dx,y:p.y+dy,open:false,guard:false});}
+    for(const [id,dx,dy] of courts.journals){const p=regional.sites[id];logs.push({x:p.x+dx,y:p.y+dy,read:false,txt:regional.design.logs[logs.length]});}
+  }
   for(let k=0;k<(regional?850:80)&&chests.length<6;k++){ const x=B.l+600+R()*(B.r-B.l-1200), y=B.t+800+R()*(B.b-B.t-1500);
     if(!free(x,y,420)||roads.some(r=>segDist(x,y,...r)<r[4]/2+250)||chests.some(c=>fd(x,y,c.x,c.y)<2200)) continue; chests.push({x,y,open:false,guard:false}); }
   for(let k=0;k<(regional?400:80)&&logs.length<2;k++){ const r=roads[1+(R()*(roads.length-1)|0)], t=.3+R()*.5, x=r[0]+(r[2]-r[0])*t, y=r[1]+(r[3]-r[1])*t+(R()<.5?-1:1)*(r[4]/2+170)*FSY;
@@ -99,14 +105,14 @@ function build(ch){
     for(let i=Math.floor((p.x-rx)/C);i<=Math.floor((p.x+rx)/C);i++) for(let j=Math.floor((p.y-ry)/C);j<=Math.floor((p.y+ry)/C);j++){ const k=key(i,j); let L=grid.get(k); if(!L) grid.set(k,L=[]); L.push(p); } }
   const holos=[]; for(const r of roads){ const L=fd(r[0],r[1],r[2],r[3]), n=Math.floor(L/1700); for(let i=0;i<n;i++){ const t=(i+.5)/n, hz=Math.abs(r[3]-r[1])<1, side=R()<.5?-1:1, x=r[0]+(r[2]-r[0])*t+(hz?0:side*(r[4]/2+260)), y=r[1]+(r[3]-r[1])*t+(hz?side*(r[4]/2+260)*FSY:0);
     if(fd(x,y,arena.x,arena.y)<RA+300) continue; holos.push({x,y,w:260+R()*140,h:150+R()*60,z:520+R()*260,ph:R()*TAU,kind:R()*3|0}); } }
-  return {regional,holos,ch,zk,Z,B,arena,nodes,roads,plazas,chests,logs,props:kept,grid,C,key,t0:RT,el:0,gold:0,loot:[],done:0,gate:false,king:null,kingDown:false,won:false,amb:[],ambT:0,packT:2,msg:null,objT:0,seed:R()}; }
+  return {regional,terrain,holos,ch,zk,Z,B,arena,nodes,roads,plazas,chests,logs,props:kept,grid,C,key,t0:RT,el:0,gold:0,loot:[],done:0,gate:false,king:null,kingDown:false,won:false,amb:[],ambT:0,packT:2,msg:null,objT:0,seed:R()}; }
 function mkProp(zk,k,x,y,s,R){ const im=IMG[zk][k.i], h=k.h*s; const o={k,zk,im,x,y,h,s,ph:R()*TAU,solid:!k.float,rx:0,ry:0,fix(){ const w=this.w(); this.rx=w*(k.fp||(k.wide?.44:.34)); this.ry=this.rx*FSY*.62; },w(){ return im.naturalWidth?im.naturalWidth*this.h/im.naturalHeight:this.h*.8; }}; o.fix(); return o; }
 
 // ============================================================ collision: footprints, the map's edge, the arena wall
 function pushOut(o,xk,yk,rad=0){ if(!M) return; const x=o[xk], y=o[yk];
-  const L=M.grid.get(M.key(Math.floor(x/M.C),Math.floor(y/M.C))); if(L) for(const p of L){ const rx=p.rx+rad, ry=p.ry+rad*FSY, u=(o[xk]-p.x)/rx, v=(o[yk]-p.y)/ry, d=Math.hypot(u,v); if(d<1){ const k=d<1e-3?1:1/d; o[xk]=p.x+(d<1e-3?1:u)*k*rx; o[yk]=p.y+(d<1e-3?0:v)*k*ry; } }
+  const L=!M.terrain&&M.grid.get(M.key(Math.floor(x/M.C),Math.floor(y/M.C))); if(L) for(const p of L){ const rx=p.rx+rad, ry=p.ry+rad*FSY, u=(o[xk]-p.x)/rx, v=(o[yk]-p.y)/ry, d=Math.hypot(u,v); if(d<1){ const k=d<1e-3?1:1/d; o[xk]=p.x+(d<1e-3?1:u)*k*rx; o[yk]=p.y+(d<1e-3?0:v)*k*ry; } }
   const B=M.B; o[xk]=Math.max(B.l+80,Math.min(B.r-80,o[xk])); o[yk]=Math.max(B.t+80,Math.min(B.b-60,o[yk]));
-  if(M.regional) for(const t of M.regional.terrain){
+  if(M.regional&&!M.terrain) for(const t of M.regional.terrain){
     const rx=t.rx+rad,ry=t.ry+rad*FSY,u=(o[xk]-t.x)/rx,v=(o[yk]-t.y)/ry,d=Math.hypot(u,v);
     if(d<1){o[xk]=t.x+(d?u/d:1)*rx;o[yk]=t.y+(d?v/d:0)*ry;}
   }
@@ -114,7 +120,7 @@ function pushOut(o,xk,yk,rad=0){ if(!M) return; const x=o[xk], y=o[yk];
   const wall=M.regional?window.PF.regionMaps.radius(a,ang):a.r;
   const thickness=a.design?112:70;
   if(!inGap&&Math.abs(d-wall)<thickness){ const k=(d<wall?wall-thickness:wall+thickness)/(d||1); o[xk]=a.x+dx*k; o[yk]=a.y+dy*k*FSY; } }
-function solidAt(x,y,m=0){ const o={x,y}; pushOut(o,'x','y',m); return Math.abs(o.x-x)>1||Math.abs(o.y-y)>1; }
+function solidAt(x,y,m=0){ if(M.terrain&&!M.terrain.walkable(x,y,m))return true; const o={x,y}; pushOut(o,'x','y',m); return Math.abs(o.x-x)>1||Math.abs(o.y-y)>1; }
 function spot(cx,cy,r0,r1,tries=10){ for(let i=0;i<tries;i++){ const a=rand(0,TAU), r=rand(r0,r1), x=cx+Math.cos(a)*r, y=cy+Math.sin(a)*r*FSY; if(!solidAt(x,y,60)) return [x,y]; } return null; }
 
 // ============================================================ the run: objectives, waves, rewards
@@ -130,11 +136,24 @@ function tick(rdt){ const ch=M.ch, Z=M.Z; M.el+=rdt;
   if(M.won&&RT-M.wonT>2.4&&!M.free&&G.frame&&G.frame.run&&G.frame.run.kind==='field'){ M.free=true; M.king=null; G.frame.run.first=false; }
   V.t=M.free?0:M.won&&RT-M.wonT>2.4?300:Math.min(250,M.el*.42+M.done*38);   /* after the king falls the run waits while his experience flies in */ V.spawn=-50; V.horde=99; V.bossDone=true;
   if(V.over||lock) return;
+  const patrols=M.regional?.design.patrols;
+  if(patrols){
+    const o=M.regional.sites.O,seen=M.patrolsSeen||(M.patrolsSeen=new Set());
+    for(const p of patrols){
+      if(seen.has(p)||fd(pl.x,pl.gy,o.x+p.center[0],o.y+p.center[1])>p.range)continue;
+      seen.add(p);
+      for(const [kind,dx,dy,name] of p.guards){
+        const x=o.x+dx,y=o.y+dy;
+        if(M.terrain.walkable(x,y,45)){const guard=S.spawn(kind,x,y);guard.displayName=name;}
+      }
+    }
+  }
   // nodes: pinned in place; the closer the hero, the more they call
   for(const n of M.nodes){ if(n.done) continue; const e=n.e; if(e){ e.x=n.x; e.y=n.y; e.kx=e.ky=0; e.stun=1e9; e.z=0; }
-    const d=fd(pl.x,pl.gy,n.x,n.y);
+    const d=separateLevels(pl,n)?Infinity:fd(pl.x,pl.gy,n.x,n.y);
     const stationComplete=M.regional&&window.PF.regionMaps.fieldTick(M,n,rdt,d,S.spawn);
     if(e&&e.dead||stationComplete){ n.done=true; M.done++; M.gold+=Math.round(70*(ch+1)); for(let i=0;i<10;i++) V.gems.push({x:n.x+rand(-120,120),y:n.y+rand(-80,80),v:6+ch*2,s:0,mag:false,ph:rand(0,TAU)});
+      if(M.regional?.design?.resonance)window.PF.regionMaps.beginResonance(M,n);
       stamp(M.regional?n.label+' 완료':'노드 파괴',{x:.5,y:.3,size:.1,life:1.3,c:Z.acc,keep:1}); V.items.push({k:'heal',x:n.x,y:n.y+200,t:0}); S.sfx('shatter',1); S.sfx('boom',1,.6); if(window.GFX) GFX.light(n.x,n.y,900,Z.acc,1.4,1.2,{z:200});
       explode(n.x,n.y-380,1.5,Z.acc,'#ffffff'); S.burst(n.x,n.y,26,{s0:300,s1:1300,vz:1600,size:22,c:Z.acc}); for(let i=0;i<3;i++) after(i*.12,()=>S.fring(n.x,n.y,1600+i*700,Z.acc,.7,8)); trauma=Math.min(1,trauma+.45); n.boomT=RT;
       const questField=G.frame?.run?.kind==='field';
@@ -151,9 +170,10 @@ function tick(rdt){ const ch=M.ch, Z=M.Z; M.el+=rdt;
     if(M.regional&&!window.PF.regionMaps.activeNodes(M).includes(n)) continue;
     if(!n.awake&&d<1700){ n.awake=true; n.wt=0; say(M.regional?n.label:'신호 노드 감지',M.regional?window.PF.regionMaps.fieldObjective(M,pl.x,pl.gy)?.text:'노드가 방어 병력을 부른다'); }
     if(n.awake&&d<2200&&n.mode!=='duel'){ n.wt-=rdt; if(n.wt<=0){ n.wt=Math.max(3.2,5-ch*.2); n.wave++; const k=4+ch+Math.min(6,n.wave); for(let i=0;i<3;i++){ const p=spot(n.x,n.y,500,900); if(p) pack(p[0],p[1],Math.ceil(k/3),n.wave%3===0&&i===0); } } } }
+  if(M.resonancePulse)window.PF.regionMaps.advanceResonance(M,rdt,V.en,S.dmg);
   if(M.regional?.no===1) window.PF.regionMaps.clearDuelSpectators(M,V);
   // caches: a squad wakes when the hero comes near; opening one pays out
-  for(const c of M.chests){ if(c.open) continue; const d=fd(pl.x,pl.gy,c.x,c.y);
+  for(const c of M.chests){ if(c.open||separateLevels(pl,c)) continue; const d=fd(pl.x,pl.gy,c.x,c.y);
     if(!M.duel&&!c.guard&&d<1500){ c.guard=true; for(let i=0;i<2;i++){ const p=spot(c.x,c.y,300,600); if(p) pack(p[0],p[1],3+ch,i===0); } }
     if(d<130){ c.open=true; c.t=RT; const g=Math.round((35+Math.random()*30)*(ch+1)); M.gold+=g; V.nums.push({x:c.x,y:c.y-260,t:-.2,txt:'+'+g+' 크레딧',heal:true});
       for(let i=0;i<6;i++) V.gems.push({x:c.x+rand(-80,80),y:c.y+rand(-50,50),v:3+ch,s:0,mag:false,ph:rand(0,TAU)});
@@ -162,7 +182,7 @@ function tick(rdt){ const ch=M.ch, Z=M.Z; M.el+=rdt;
       if(Math.random()<.5) V.items.push({k:'heal',x:c.x+rand(-90,90),y:c.y+110,t:0});
       S.sfx('rise',.7,.5); if(window.GFX) GFX.light(c.x,c.y,700,'#ffc04a',1.2,.9,{z:120}); S.fring(c.x,c.y,1100,'#EBA74E',.55,6); S.burst(c.x,c.y,12,{s0:200,s1:700,vz:1200,size:14,c:'#ffc04a'}); for(let i=0;i<14;i++) spark(c.x,c.y-80,rand(0,TAU),rand(300,900),{c:i%2?'#ffe6a0':'#EBA74E',life:rand(.3,.7),w:3,g:600}); } }
   // record terminals: a line of the story, and a little experience
-  for(const l of M.logs){ if(l.read) continue; if(fd(pl.x,pl.gy,l.x,l.y)<170){ l.read=true; say('레온의 기록',l.txt,'#EBA74E'); V.acc+=20*(ch+1); S.sfx('rise',.5,.3); } }
+  for(const l of M.logs){ if(l.read||separateLevels(pl,l)) continue; if(fd(pl.x,pl.gy,l.x,l.y)<170){ l.read=true; say('레온의 기록',l.txt,'#EBA74E'); V.acc+=20*(ch+1); S.sfx('rise',.5,.3); } }
   // the arena: once inside with the gate open, it seals and the king comes
   const a=M.arena, da=fd(pl.x,pl.gy,a.x,a.y);
   const run=G.frame?.run, finale=run?.zone===7;
@@ -208,7 +228,7 @@ function enterBoss(stage){
 }
 function clearOutside(puff){ const a=M.arena; for(const e of V.en){ if(e.dead||e.d.node||e.d.boss||fd(e.x,e.y,a.x,a.y)<(a.design?window.PF.regionMaps.radius(a,Math.atan2((e.y-a.y)/FSY,e.x-a.x)):a.r)+60) continue; e.dead=true; if(puff) smoke(e.x,e.y-60,rand(30,50),{a:.35,life:.6,grow:60}); } }
 // after the engine moved everything: keep it out of the props and inside the map
-function collide(){ pushOut(pl,'x','gy',34);
+function collide(){ if(!M.environmentRide)pushOut(pl,'x','gy',34);
   for(const n of M.nodes){ if(n.done||!n.e) continue; n.e.x=n.x; n.e.y=n.y; const dx=pl.x-n.x, dy=(pl.gy-n.y)/FSY, d=Math.hypot(dx,dy); if(d<170){ const k=170/(d||1); pl.x=n.x+(d?dx:1)*k; pl.gy=n.y+(d?dy:0)*k*FSY; } }
   for(const e of V.en){ if(e.dead||e.d.node) continue; pushOut(e,'x','y',e.d.r*.5); } }
 
@@ -228,6 +248,10 @@ function drawProp(p){ const im=p.im; if(!im.complete||!im.naturalWidth) return; 
 function drawUpTo(y){ while(vi<vis.length&&vis[vi].y<y) drawProp(vis[vi++]); }
 // nodes, caches, terminals: drawn by the map
 function drawNode(e){ const x=e.x, y=e.y, c=M.Z.acc, k=e.hp/e.max, t=RT;
+  if(M.terrainVisible&&M.environmentArtReady&&M.regional.design.concourse){
+    if(k<1){ctx.fillStyle='#162c37';ctx.fillRect(x-82,y-271,164,10);ctx.fillStyle='#83ead8';ctx.fillRect(x-80,y-269,160*k,6);}
+    return true;
+  }
   ctx.fillStyle='rgba(0,0,0,.5)'; ctx.beginPath(); ctx.ellipse(x,y,190,190*FSY,0,0,TAU); ctx.fill();
   ctx.fillStyle='#0b1418'; ctx.beginPath(); for(let i=0;i<6;i++){ const a=i/6*TAU; ctx[i?'lineTo':'moveTo'](x+Math.cos(a)*150,y+Math.sin(a)*150*FSY); } ctx.closePath(); ctx.fill();
   ctx.strokeStyle=hexA(c,.8); ctx.lineWidth=5; ctx.stroke();
@@ -257,6 +281,18 @@ function drawLog(l){ const x=l.x, y=l.y, c=l.read?'#556677':'#EBA74E';
     ctx.fillStyle='#EBA74E'; for(let i=0;i<4;i++) ctx.fillRect(x-52,b-30+i*18,80+((i*37)%30),5); ctx.restore(); glow(fx,x,b,140,'#EBA74E',.3); } }
 // floor: roads, plazas, the arena, the void past the edge
 function drawFloor(){ const Z=M.Z, c=Z.acc;
+  if(M.terrain){
+    const view={...S.view(),referenceHeight:referenceHeight()};
+    M.terrainVisible=!!window.PF.worldView?.draw(ctx,M,view);
+    if(M.terrainVisible){
+      const a=M.arena;
+      if(!M.environmentArtReady)onGround(a.x,a.y,()=>window.PF.regionScenery.arena(ctx,fx,M,(M.gate||M.free)&&!M.king,RT,FSY));
+      window.PF.regionScenery.stations(ctx,M,FSY);
+      for(const chest of M.chests)onGround(chest.x,chest.y,()=>drawChest(chest));
+      for(const log of M.logs)onGround(log.x,log.y,()=>drawLog(log));
+      return;
+    }
+  }
   if(M.regional){ window.PF.atlasTerrain?.field(ctx,M); window.PF.regionScenery.land(ctx,M); }
   ctx.lineCap='butt';
   for(const r of M.roads){ const [x0,y0,x1,y1,w]=r, hz=Math.abs(y1-y0)<Math.abs(x1-x0), ww=hz?w*FSY:w;
@@ -332,12 +368,21 @@ const hud=document.getElementById('shud'), css=document.createElement('style'); 
 document.head.appendChild(css);
 const mini=document.createElement('canvas'); mini.className='dmini'; mini.width=336; mini.height=236; hud.appendChild(mini);
 const msg=document.createElement('div'); msg.className='dmsg'; hud.appendChild(msg);
+const tm=hud.querySelector('.tm'),kc=hud.querySelector('.kc');
+let countsMarkup='',noticeMarkup='';
 let lastMini=0;
-function hudTick(){ const $=s=>hud.querySelector(s), Z=M.Z, tm=$('.tm'), kc=$('.kc');
+function hudTick(){ const Z=M.Z;
   // frame/quest.js: in a frame hunting field the main quest panel gives the objective; this line keeps only the node count until the zone is subdued
   const obj=G.frame&&G.frame.run&&G.frame.run.kind==='field'&&!M.free?`현장 목표 ${M.done} / ${M.nodes.length}`:M.king?(M.won?'왕 제압':'왕을 쓰러뜨려라'):M.free?'제압한 구역':M.gate?'왕의 문으로':`신호 노드 ${M.done} / ${M.nodes.length}`;
-  if(tm) tm.textContent=obj; if(kc) kc.innerHTML=`<span>${Z.no}구역 · ${Z.name}</span><b>처치 ${V.kills} · 보급 ${M.chests.filter(c=>c.open).length}/${M.chests.length}${M.loot.length?` · <span style="color:#EBA74E${RT-(M.lootT||-9)<3?';text-shadow:0 0 8px #EBA74E':''}">장비 ${M.loot.length}</span>`:''}</b>`;
-  if(M.msg){ const age=RT-M.msg.t0; msg.innerHTML=`<b style="color:${M.msg.c}">${M.msg.t}</b>${M.msg.sub||''}`; msg.classList.toggle('on',age<(M.msg.sub&&M.msg.sub.length>30?5.5:2.8)); }
+  if(tm&&tm.textContent!==obj)tm.textContent=obj;
+  const counts=`<span>${Z.no}구역 · ${Z.name}</span><b>처치 ${V.kills} · 보급 ${M.chests.filter(c=>c.open).length}/${M.chests.length}${M.loot.length?` · <span style="color:#EBA74E${RT-(M.lootT||-9)<3?';text-shadow:0 0 8px #EBA74E':''}">장비 ${M.loot.length}</span>`:''}</b>`;
+  if(kc&&counts!==countsMarkup){kc.innerHTML=counts;countsMarkup=counts;}
+  if(M.msg){
+    const {t,sub,c,t0}=M.msg,content=`<b style="color:${c}">${t}</b>${sub||''}`;
+    if(content!==noticeMarkup){msg.innerHTML=content;noticeMarkup=content;}
+    const visible=RT-t0<(sub&&sub.length>30?5.5:2.8);
+    if(msg.classList.contains('on')!==visible)msg.classList.toggle('on',visible);
+  }
   if(RT-lastMini<.1) return; lastMini=RT;
   const g=mini.getContext('2d'), B=M.B, W_=mini.width, H_=mini.height, sx=W_/(B.r-B.l), sy=H_/(B.b-B.t), X=x=>(x-B.l)*sx, Y=y=>(y-B.t)*sy;
   g.clearRect(0,0,W_,H_); g.fillStyle='rgba(127,243,255,.05)'; g.fillRect(0,0,W_,H_);
@@ -357,6 +402,10 @@ const upd0=update; update=function(rdt){
   if(G.mode==='surv'&&G.stats!==runStats){ runStats=G.stats; if(!V.practice&&!V.over&&!(G.frame&&G.frame.run&&/^(town|village|secret|endless|raid)$/.test(G.frame.run.kind))) start(); else stop(); }
   if(G.mode!=='surv'&&M) stop();
   const map=M,oldX=pl.x,oldY=pl.gy;
+  if(M?.terrain&&!G.paused){
+    M.rootTraffic?.prepare(V.en,pl.x,pl.gy);
+    for(const enemy of V.en){enemy.groundFromX=enemy.x;enemy.groundFromY=enemy.y;}
+  }
   if(M&&!G.paused) tick(rdt);
   upd0(rdt);
   if(M&&G.mode==='surv'&&!G.paused){
@@ -367,6 +416,64 @@ const upd0=update; update=function(rdt){
       }
     }
     collide();
+    if(M===map&&M.terrain){
+      if(!M.environmentRide){
+        const hall=M.terrain.dispatchHall;
+        const step=hall?hall.resolve(pl.groundSupport||'street',oldX,oldY,pl.x,pl.gy,34):(M.walkSurface||M.terrain).resolve(oldX,oldY,pl.x,pl.gy,34);
+        if(hall)pl.groundSupport=step.support;
+        pl.x=step.x;pl.gy=step.y;
+        if(step.blocked)V.dash=null;
+      }
+      pl.groundHeight=referenceHeight();
+      const hall=M.terrain.dispatchHall;
+      const heroSupport=pl.groundSupport||'street';
+      const resetRoutes=M.routeClock==null||RT<M.routeClock;
+      M.routeClock=RT;
+      if(resetRoutes)M.nextRoute=0;
+      const routeAvailable=!M.nextRoute||RT>M.nextRoute;
+      let nextHunter=null;
+      for(const e of V.en){
+        if(e.dead||e.d.node)continue;
+        if(resetRoutes){e.groundRetry=0;e.groundQueuedAt=null;}
+        let requesting=false;
+        const targetSupport=e.groundTarget?.groundSupport||heroSupport;
+        if(hall&&e.groundPath?.length&&e.groundGoalSupport!==targetSupport)e.groundPath=null;
+        if(e.groundFromX!=null){
+          // Distant foes are recycled just beyond the viewport. A legal spawn is
+          // a teleport, so it must not sweep through every intervening cliff.
+          const far=fd(e.x,e.y,e.groundFromX,e.groundFromY)>2000;
+          if(!far||!M.terrain.walkable(e.x,e.y,e.d.r*.5)){
+            let step=hall?hall.resolve(e.groundSupport||'street',e.groundFromX,e.groundFromY,e.x,e.y,e.d.r*.5):M.terrain.resolve(e.groundFromX,e.groundFromY,e.x,e.y,e.d.r*.5);
+            if(M.rootTraffic&&!far)step=M.rootTraffic.accept(e,e.groundFromX,e.groundFromY,step);
+            e.x=step.x;e.y=step.y;
+            if(hall)e.groundSupport=step.support;
+            const needsStair=hall&&e.groundSupport!==targetSupport&&!e.groundPath?.length;
+            if((step.blocked||needsStair)&&!step.waiting&&!e.d.boss&&e.z<=0&&fd(e.x,e.y,pl.x,pl.gy)<2300&&
+                (!e.groundRetry||RT>e.groundRetry)){
+              requesting=true;
+              e.groundQueuedAt??=RT;
+              if(routeAvailable&&(!nextHunter||e.groundQueuedAt<nextHunter.groundQueuedAt))nextHunter=e;
+            }
+          }else if(hall){e.groundSupport='street';e.groundPath=null;}
+        }
+        if(!e.groundTarget&&e.groundPath?.length&&fd(e.groundGoalX,e.groundGoalY,pl.x,pl.gy)>480)e.groundPath=null;
+        if(!requesting&&e.groundQueuedAt!=null)e.groundQueuedAt=null;
+        e.groundHeight=hall?hall.height(e.groundSupport||'street',e.x,e.y):M.terrain.height(e.x,e.y);
+      }
+      // The shared search budget admits the oldest continuously blocked chase.
+      // A moving or yielding hunter gives up its place without spending a solve.
+      if(nextHunter){
+        const e=nextHunter;
+        M.nextRoute=RT+.20;e.groundRetry=RT+1.2;e.groundQueuedAt=null;
+        e.groundGoalX=e.groundTarget?.x??pl.x;e.groundGoalY=e.groundTarget?.y??pl.gy;
+        e.groundGoalSupport=e.groundTarget?.groundSupport||heroSupport;
+        if(hall){
+          const field=window.PF.field;
+          const outsideRefuge=p=>!field?.inSafe(field.safeZones,p.x,p.y);
+          e.groundPath=hall.path(e.groundSupport||'street',e.x,e.y,e.groundGoalSupport,e.groundGoalX,e.groundGoalY,e.d.r*.5,outsideRefuge);
+        }else e.groundPath=M.terrain.path(e.x,e.y,e.groundGoalX,e.groundGoalY,e.d.r*.5);
+      }
+    }
     // A skill or prop collision can displace the hero without following a normal walking segment.
     if(M.regional&&!M.gate&&!M.free){
       const a=M.arena,maps=window.PF.regionMaps,dx=pl.x-a.x,dy=(pl.gy-a.y)/FSY;
@@ -377,7 +484,8 @@ const upd0=update; update=function(rdt){
     }
     hudTick();
   } };
-function start(){ const ch=V.ch; M=build(ch);
+function start(){ const ch=V.ch; M=build(ch);countsMarkup='';
+  if(M.terrain?.dispatchHall)pl.groundSupport='street';else delete pl.groundSupport;
   if(SPR.crystal) SPR.crystal.ok=false;
   /* frame/field.js: a zone already subdued is open ground — its nodes are down from the start, no king, the arena door open */
   if(G.frame&&G.frame.run&&G.frame.run.kind==='field'&&!G.frame.run.first){ M.free=true; M.gate=true; M.done=M.nodes.length; for(const n of M.nodes) n.done=true; }
@@ -389,14 +497,63 @@ function start(){ const ch=V.ch; M=build(ch);
   for(const p of parts) if(p.k==='banner'){ p.en=`ZONE ${String(M.Z.no).padStart(2,'0')} · ${M.free?'제압한 구역':M.regional?M.regional.design.name:'신호 노드 3개를 파괴하고 왕을 쓰러뜨려라'}`; }
   // frame/quest.js: in a frame hunting field the main quest says what to do first, so the zone banner keeps only the zone's name
   hud.classList.add('dun'); if(M.free) say('제압한 구역 · 자유롭게 둘러보세요',''); else if(M.regional) say(M.regional.design.name,''); else say(`${M.Z.no}구역 · ${M.Z.name}`,G.frame&&G.frame.run&&G.frame.run.kind==='field'?'':'신호 노드 3개를 찾아 파괴하라. 노드의 빛기둥을 따라가면 된다.'); }
-function stop(){ if(!M) return; M=null; if(SPR.crystal) SPR.crystal.ok=true; hud.classList.remove('dun'); msg.classList.remove('on'); }
+function stop(){ if(!M) return; M=null; actorClips.delete(pl);delete pl.groundHeight;delete pl.groundSupport; if(SPR.crystal) SPR.crystal.ok=true; hud.classList.remove('dun'); msg.classList.remove('on'); }
 const prep0=drawBackground_prep; drawBackground_prep=function(){ prep0(); if(!M||G.mode!=='surv') return; applyCam(ctx); applyCam(fx); drawFloor(); ctx.setTransform(1,0,0,1,0,0); };
-const de0=drawEnemy; drawEnemy=function(){ if(M&&G.mode==='surv') visible(); de0(); if(M&&G.mode==='surv') drawUpTo(pl.gy??0); };
-const dp0=drawPlayer; drawPlayer=function(){ dp0(); if(M&&G.mode==='surv'){ drawUpTo(1e9); holo(); pointer(); } };
-const fd0=G.foeDraw; G.foeDraw=function(e){ if(M&&G.mode==='surv'){ drawUpTo(e.y); if(e.d.node) return drawNode(e); } return fd0?fd0(e):false; };
+const de0=drawEnemy; drawEnemy=function(){ if(M&&G.mode==='surv'&&!M.terrainVisible) visible(); de0(); if(M&&G.mode==='surv'&&!M.terrainVisible) drawUpTo(pl.gy??0); };
+const dp0=drawPlayer; drawPlayer=function(){ dp0(); if(M&&G.mode==='surv'&&!M.terrainVisible){ drawUpTo(1e9); holo(); pointer(); } };
+const fd0=G.foeDraw; G.foeDraw=function(e){ if(M&&G.mode==='surv'){ if(!M.terrainVisible)drawUpTo(e.y); if(e.d.node) return drawNode(e); } return fd0?fd0(e):false; };
 const fy0=G.foeDying; G.foeDying=function(q){ if(q.e.d.node){ const k=q.t/q.life; glow(fx,q.e.x,q.e.y-400,300*(1+k),M?M.Z.acc:'#7FF3FF',(1-k)*.8); return true; } return fy0?fy0(q):false; };
 // the result screen reads the run from here
-G.dun={propImage(src){
+function supportHeight(surface,x,y,actor){
+  const hall=surface.terrain.dispatchHall;
+  return hall&&actor?.groundSupport?hall.height(actor.groundSupport,x,y):surface.terrain.height(x,y);
+}
+function referenceHeight(){return M.environmentRide?.height??(M.walkSurface?M.walkSurface.height(pl.x,pl.gy):supportHeight(M,pl.x,pl.gy,pl));}
+function activeSurface(){return M?.terrainVisible?M:window.PF?.room?.nativeMap?.terrainVisible?window.PF.room.nativeMap:null;}
+function groundOffset(x,y,actor){const surface=activeSurface();if(!surface)return 0;
+  const ref=surface===M?referenceHeight():surface.terrain.height(pl.x,pl.gy);
+  return (ref-supportHeight(surface,x,y,actor))*window.PF.worldTerrain.UP;}
+let drawingOffset=0;
+function onGround(x,y,draw,actor){
+  const target=groundOffset(x,y,actor),previous=drawingOffset,offset=target-previous;
+  if(!offset)return draw();
+  ctx.save();fx.save();ctx.translate(0,offset);fx.translate(0,offset);drawingOffset=target;
+  try{return draw();}finally{drawingOffset=previous;fx.restore();ctx.restore();}
+}
+const actorClips=new WeakMap();
+function actorClip(o,bounds){
+  const surface=activeSurface();if(!surface)return null;
+  const hero=o===pl,gy=hero?pl.gy:o.y,height=hero&&surface===M?referenceHeight():supportHeight(surface,o.x,gy,o);
+  let cached=actorClips.get(o);
+  if(!cached||cached.time!==RT||cached.map!==surface||cached.x!==o.x||cached.y!==gy||cached.height!==height){
+    const above=bounds?.above??(hero?Math.max(430,Math.abs(pl.air||0)+400):Math.max(120,o.h*1.6+(o.z||0)+90));
+    const wide=bounds?.halfWidth??(hero?270:Math.max(110,o.d.r*2.3,o.h*.67));
+    const path=window.PF.worldView.actorMask(o.x,gy,height,wide,above,90);
+    cached={map:surface,time:RT,x:o.x,y:gy,height,path};actorClips.set(o,cached);
+  }
+  return cached.path;
+}
+function drawActor(o,draw,bounds){
+  const path=actorClip(o,bounds);
+  if(!path)return draw();
+  ctx.save();fx.save();ctx.clip(path,'evenodd');fx.clip(path,'evenodd');
+  try{return draw();}finally{fx.restore();ctx.restore();}
+}
+function separateLevels(a,b){
+  const hall=M?.terrain?.dispatchHall;
+  if(!hall||!a||!b)return false;
+  const first=a.groundSupport||'street',second=b.groundSupport||'street';
+  if(first===second)return false;
+  if(first==='street'&&second==='hall'||first==='hall'&&second==='street')return true;
+  const ay=a===pl?pl.gy:a.y,by=b===pl?pl.gy:b.y;
+  return Math.abs(hall.height(first,a.x,ay)-hall.height(second,b.x,by))>60;
+}
+function otherLevel(e){
+  if(M?.terrain?.dispatchHall)return separateLevels(pl,e);
+  if(!M?.walkSurface?.state.onDeck||!e||!Number.isFinite(e.x)||!Number.isFinite(e.y))return false;
+  return Math.abs(referenceHeight()-M.terrain.height(e.x,e.y)-(e.z||0))>175;
+}
+G.dun={groundOffset,solidAt,onGround,drawActor,actorClip,otherLevel,separateLevels,gravityAt:(x,y)=>M?.terrain?.gravityAt?.(x,y)??1,propImage(src){
   const match=/^assets\/dun\/(z[1-7])_([0-5])\.webp$/.exec(src);
   return match?IMG[match[1]][Number(match[2])]:null;
 },get on(){ return !!M; },result(){ if(!M) return null; return {gold:M.gold,loot:M.loot.length,lootR:M.loot.slice(),nodes:M.done,total:M.nodes.length,chests:M.chests.filter(c=>c.open).length,chestsN:M.chests.length,el:M.el,won:M.won}; },get M(){ return M; }};

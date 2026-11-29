@@ -46,7 +46,8 @@ function loreIds(nos,heard){ const L=['town.resident','town.map','town.road'];
   nos.forEach((no,i)=>{ L.push('z'+no+'.camp','z'+no+'.scout'); if(!i) L.push('gate','memory'); });
   L.push('final');
   return heard?L.filter(id=>heard[id]):L; }
-const Q={steps,cur,advance,sync,redo,loreIds,canDepart,finished};
+function fieldRecords(story,records){return records.filter(r=>story.exploration?.[r.id]?.phase===r.phase);}
+const Q={steps,cur,advance,sync,redo,loreIds,fieldRecords,canDepart,finished};
 
 // ---- 브라우저: boot.js가 road·data/lore·data/quests 다음에 붙인다. 전역 update, drawBackground_prep, applyCam, ctx, fx, pl, cam, RT, W, H, S(index.html·엔진)를 쓴다
 if(typeof window!=='undefined'&&window.RPG&&window.PF){
@@ -261,8 +262,9 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
     if(noteT&&now-noteT>NOTE_MS){ noteT=0; el.classList.remove('up'); }
     const head=VM.finishedNodes||(noteT?D.NOTICE:VM.head), k=head+'|'+VM.text+'|'+VM.note;
     if(k!==shown){ shown=k; hd.textContent=head; tx.textContent=VM.text; nt.textContent=VM.note; nt.hidden=!VM.note; }
-    const d=VM.has?Math.round(Math.hypot(VM.x-pl.x,(VM.y-pl.gy)/FSY)/UNIT):-1, c=VM.count+'|'+d;
-    if(c!==dist){ dist=c; cnt.textContent=[VM.count,d>=0?d+'m':''].filter(Boolean).join(' · '); }
+    const d=VM.has?Math.round(Math.hypot(VM.x-pl.x,(VM.y-pl.gy)/FSY)/UNIT):-1;
+    const distance=d<0?'':G.dun?.separateLevels?.(pl,VM)?'지상':d+'m',c=VM.count+'|'+distance;
+    if(c!==dist){ dist=c; cnt.textContent=[VM.count,distance].filter(Boolean).join(' · '); }
     // 동쪽 길 단계의 덧줄(배경 문구)은 보인 때 들은 것으로 적는다
     if(VM.lore){ const s=story(), L=s.lore||(s.lore={}); if(!L[VM.lore]){ L[VM.lore]=1; PF.save.commit(); } } }
 
@@ -274,7 +276,7 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
     if(p&&p!=='town'&&G.mode==='surv') resumeTalk(p);
     if(PF.place.cur==='field'&&p&&M&&G.mode==='surv'){ npcTick();
       const c=cur(story(),p), st=c&&c.step;
-      if(st&&st.type==='reach'){ const n=PF.regionMaps?.fieldObjective?.(M,pl.x,pl.gy)||nearNode(M); if(n&&Math.hypot(n.x-pl.x,(n.y-pl.gy)/FSY)<REACH) step(p,{type:'reach',at:st.at}); }
+      if(st&&st.type==='reach'){ const n=PF.regionMaps?.fieldObjective?.(M,pl.x,pl.gy)||nearNode(M); if(n&&!G.dun?.separateLevels?.(pl,n)&&Math.hypot(n.x-pl.x,(n.y-pl.gy)/FSY)<REACH) step(p,{type:'reach',at:st.at}); }
       // 새 왕이 나왔다(왕의 방에 들어섬): 왕의 문 대화(⑦)까지 끝냈으면 대면 장면
       if(M.king&&!M.king.dead&&M.king!==lastKing&&M.finalStage!=='signal'){
         const a=M.arena;
@@ -294,6 +296,7 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
     for(let i=0;i<2;i++){ chev(g,ARROW_R+i*90); g.globalAlpha=(i?.6:1)*(glow?.55*p:.9); if(!glow) g.stroke(); g.fill(); }
     g.restore(); }
   function mark(){ const dx=VM.x-pl.x, dy=(VM.y-pl.gy)/FSY, p=.8+.2*Math.sin(RT*4);
+    if(G.dun?.separateLevels?.(pl,VM))return;
     if(Math.hypot(dx,dy)>NEAR){ const a=Math.atan2(dy,dx); arrow(ctx,a,false,p); arrow(fx,a,true,p); }
     const hw=W/(2*S*cam.z), hh=H/(2*S*cam.z), top=VM.y-VM.h-70-Math.sin(RT*3)*12;
     if(Math.abs(VM.x-cam.x)<hw&&top-40<cam.y+hh&&VM.y>cam.y-hh){
@@ -317,6 +320,15 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
         (L.length?L.map(x=>`<details data-pflore="${x.id}"><summary>${x.title}</summary><p></p></details>`).join(''):'<div class="mut">아직 들은 기록이 없습니다</div>');
       // 문구는 글자 그대로 넣는다. 펼치기는 hub.js 화면의 누르기 처리에 닿지 않게
       d.querySelectorAll('[data-pflore]').forEach((e,i)=>{ e.querySelector('p').textContent=L[i].text; e.addEventListener('click',ev=>ev.stopPropagation()); });
+      const finds=fieldRecords(story(),PF.LORE.fieldRecords||[]);
+      if(finds.length){
+        const head=document.createElement('span');head.className='hk';head.textContent='탐험 수집품';d.appendChild(head);
+        for(const item of finds){
+          const entry=document.createElement('details'),name=document.createElement('summary'),body=document.createElement('p');
+          name.textContent=item.title;body.textContent=item.text;
+          entry.addEventListener('click',e=>e.stopPropagation());entry.append(name,body);d.appendChild(entry);
+        }
+      }
       panel.appendChild(d); }
     return r; };
 

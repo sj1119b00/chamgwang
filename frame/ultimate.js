@@ -36,7 +36,7 @@ const U=G.frame.ultimate=PF.ultimate={
     if(PF.win?.cur||PF.story?.cur||PF.road?.listOpen||PF.road?.frozen) return false;
     if(V.practice) return true;
     if(!fighting()||percent(id)<100) return false;
-    return PF.place.cur!=='field'||!PF.field.inSafe(PF.field.safeZones,pl.x,pl.gy);
+    return PF.place.cur!=='field'||!PF.field.inSafe(PF.field.safeZones,pl.x,pl.gy,pl);
   },
   spend(id){if(!V.practice){amounts()[id]=0;PF.save.commit();}}
 };

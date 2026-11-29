@@ -8,8 +8,9 @@
 (function(){
 'use strict';
 // 반경 r 안에서 가장 가까운 지점. 없으면 null
-function near(list,x,y){ let best=null, bd=Infinity;
-  for(const s of list){ const d=Math.hypot(s.x-x,s.y-y); if(d<=s.r&&d<bd){ bd=d; best=s; } }
+const distance=(s,x,y,floorScale)=>Math.hypot(s.x-x,(s.y-y)/(s.radiusInWorld?floorScale:1));
+function near(list,x,y,floorScale=1,accept){ let best=null, bd=Infinity;
+  for(const s of list){ const d=distance(s,x,y,floorScale); if(d<=s.r&&d<bd&&(!accept||accept(s))){ bd=d; best=s; } }
   return best; }
 const P={near};
 
@@ -48,19 +49,26 @@ body:not(.surv) #pfui,#rmenu.on~#pfui{display:none}
   const ui=document.createElement('div'); ui.id='pfui'; ui.className='hub'; document.body.appendChild(ui);
   const tip=document.createElement('button'); tip.className='btn pri pf-tip'; ui.appendChild(tip);
   // 같은 지점의 이름이 바뀌어도 새 상호작용 문구와 너비를 반영한다.
-  let tipKey='';
+  let tipKey='',tipLeft,tipTop;
 
   const busy=()=>!!(PF.win&&PF.win.cur)||G.paused||(PF.story?PF.story.busy():lock);
-  function use(s){ if(!s||busy()) return; act=null; tip.classList.remove('on'); if(onUse) onUse(s); }
+  const allowed=s=>!G.dun?.separateLevels?.(pl,s)&&(!s.groundSupport||s.groundSupport===(pl.groundSupport||'street'))&&
+    (G.dun?.M?.walkSurface?.allowsSpot?.(s)??true)&&(s.available?.()??true);
+  const actionable=s=>s.label&&s.kind!=='road'&&allowed(s);
+  // Combat runs before the prompt tick. Read the current spot registration and
+  // actor position, including the frame a control is entered or its stage changes.
+  P.holdsAutoMove=()=>list.some(s=>s.holdAutoMove&&distance(s,pl.x,pl.gy,FSY)<=s.r&&actionable(s));
+  function use(s){ if(!s||busy()||!allowed(s)) return; act=null; tip.classList.remove('on'); (s.onUse||onUse)?.(s); }
   tip.addEventListener('pointerdown',e=>e.stopPropagation());
   tip.addEventListener('click',e=>{ e.stopPropagation(); use(act); });
 
   // 매 화면: 가장 가까운 누를 수 있는 지점 위에 표시를 둔다
   function tick(){
-    act=G.mode==='surv'&&list.length&&!busy()?near(list.filter(s=>s.label&&s.kind!=='road'),pl.x,pl.gy):null;
-    if(!act){ tip.classList.remove('on'); return; }
-    const key=act.id+'\n'+act.label, moved=!tip.classList.contains('on')||key!==tipKey;
-    tip.classList.add('on');
+    act=G.mode==='surv'&&list.length&&!busy()?near(list,pl.x,pl.gy,FSY,actionable):null;
+    const shown=tip.classList.contains('on');
+    if(!act){ if(shown) tip.classList.remove('on'); return; }
+    const key=act.id+'\n'+act.label, moved=!shown||key!==tipKey;
+    if(!shown) tip.classList.add('on');
     if(key!==tipKey){ tipKey=key; const k=document.createElement('kbd'); k.textContent='E'; tip.replaceChildren(k,act.label); }
     // 갱신 직후에도 새 버튼을 누를 수 있어야 한다. 같은 버튼은 다음에 실제로 그릴 때까지 안전한 자리에 둔다.
     if(moved){ occupied=null; uiBoxes(); }
@@ -83,54 +91,114 @@ body:not(.surv) #pfui,#rmenu.on~#pfui{display:none}
     }
     return result;
   };
+  const controlStyles=new WeakMap();
   function uiBoxes(){
     if(occupied) return;
     occupied=[];
-    const controls='#shud .me,#shud .kc,#shud .pz,#shud .sk,#shud .dsh,#shud .ul button,#shud .bb.on,#pfui .pf-ico,#pfminimap,#pfquest.on,#pfbark.on,#pfplace.on';
+    const controls='#shud .me,#shud .kc,#shud .pz,#shud .sk,#shud .dsh,#shud .ul button,#shud .bb.on,#shud .dmsg,#pfui .pf-ico,#pfminimap,#pfquest.on,#pfbark.on,#pfplace.on';
     for(const e of document.querySelectorAll(controls)){
+      // CSSOM supplies a live resolved style. It continues to reflect class,
+      // media-query and opacity transitions until the control is removed.
+      let style=controlStyles.get(e);
+      if(!style){
+        style=getComputedStyle(e);
+        if(typeof CSSStyleDeclaration!=='undefined'&&style instanceof CSSStyleDeclaration)controlStyles.set(e,style);
+      }
+      // The field notice must reserve its bounds from the first active frame
+      // through the end of its opacity transition, including a changed label.
+      const activeNotice=e.classList.contains('dmsg')&&e.classList.contains('on');
+      if(style.display==='none'||style.visibility!=='visible'||!(e.id==='pfbark'||activeNotice||+style.opacity>.05))continue;
       const b=e.getBoundingClientRect();
-      if(!b.width||!b.height) continue;
-      const style=getComputedStyle(e);
-      if(style.visibility==='visible'&&(e.id==='pfbark'||+style.opacity>.05)) occupied.push([b.left,b.top,b.right,b.bottom]);
+      if(b.width&&b.height)occupied.push([b.left,b.top,b.right,b.bottom]);
+    }
+    // Keep the native hero's head and feet readable when the active chain or
+    // instrument is directly in front of them. Coordinates are CSS pixels, as for the HUD.
+    let actorBox=null;
+    if(G.dun?.M?.terrainVisible&&pl.visible!==false&&Number.isFinite(pl.gy)){
+      const half=G.sv.BODY*.36,above=G.sv.BODY*1.50+Math.abs(pl.air||0);
+      const corners=[[pl.x-half,pl.gy-above],[pl.x+half,pl.gy-above],[pl.x+half,pl.gy+16],[pl.x-half,pl.gy+16]].map(([x,y])=>screenPoint(x,y));
+      const xs=corners.map(p=>p[0]),ys=corners.map(p=>p[1]);
+      actorBox=[Math.min(...xs)-3,Math.min(...ys)-3,Math.max(...xs)+3,Math.max(...ys)+3];occupied.push(actorBox);
     }
     if(act&&tip.classList.contains('on')){
       const box=tip.getBoundingClientRect();
       if(box.width&&box.height){
-        const [sx,sy]=w2s(act.x,act.y-top(act));
-        const left=Math.max(8,Math.min(innerWidth-box.width-8,sx*innerWidth/W-box.width/2));
-        const b=labelBox(left,Math.max(52,sy*innerHeight/H)-box.height,box.width,box.height);
-        if(b){ tip.style.left=(b[0]+b[2])/2+'px'; tip.style.top=b[3]+'px'; }
+        const [sx,sy]=screenPoint(act.x,act.y-top(act)+spotOffset(act));
+        const left=Math.max(8,Math.min(innerWidth-box.width-8,sx-box.width/2)),topY=Math.max(52,sy)-box.height;
+        let b=placeLabel(tip,left,topY,box.width,box.height);
+        if(!b&&actorBox){occupied.pop();b=placeLabel(ui,left,topY,box.width,box.height);occupied.push(actorBox);}
+        if(b){
+          const cx=(b[0]+b[2])/2;
+          if(tipLeft!==cx){tipLeft=cx;tip.style.left=cx+'px';}
+          if(tipTop!==b[3]){tipTop=b[3];tip.style.top=tipTop+'px';}
+        }
       }
     }
   }
-  function labelBox(left,top,w,h){
+  function spotOffset(s){
+    const ground=G.dun?.groundOffset?.(s.x,s.y,s)||0,map=G.dun?.M;
+    if(s.floorHeight==null||!map?.terrainVisible)return ground;
+    return ground+(map.terrain.height(s.x,s.y)-s.floorHeight)*PF.worldTerrain.UP;
+  }
+  // A stationary prompt or world label often sees exactly the same obstacles
+  // on successive frames. Keep one placement per live label. The fresh DOM
+  // and actor rectangles still govern the very first frame of any change.
+  const placements=new WeakMap();
+  function placeLabel(key,left,top,w,h){
+    const width=innerWidth,height=innerHeight;
+    if(occupied.length>48)return labelBox(left,top,w,h,width,height);
+    const prev=placements.get(key);
+    if(prev&&prev.left===left&&prev.top===top&&prev.w===w&&prev.h===h&&prev.width===width&&prev.height===height&&
+      prev.before.length===occupied.length&&prev.before.every((r,i)=>{
+        const b=occupied[i];return r[0]===b[0]&&r[1]===b[1]&&r[2]===b[2]&&r[3]===b[3];
+      })){
+      if(prev.box)occupied.push(prev.box);
+      return prev.box;
+    }
+    const before=occupied.slice(),box=labelBox(left,top,w,h,width,height);
+    placements.set(key,{left,top,w,h,width,height,before,box});
+    return box;
+  }
+  function labelBox(left,top,w,h,width=innerWidth,height=innerHeight){
+    const maxX=width-w,maxY=height-h;
     const clip=(v,m)=>Math.max(4,Math.min(m-4,v));
-    const x=clip(left,innerWidth-w), y=clip(top,innerHeight-h);
-    function take(left,top){
-      const b=[left,top,left+w,top+h];
-      if(occupied.some(r=>b[0]<r[2]+2&&b[2]>r[0]-2&&b[1]<r[3]+2&&b[3]>r[1]-2)) return null;
-      occupied.push(b); return b;
+    const x=clip(left,maxX), y=clip(top,maxY);
+    function fits(l,t){
+      const right=l+w,bottom=t+h;
+      for(const r of occupied){
+        if(l<r[2]+2&&right>r[0]-2&&t<r[3]+2&&bottom>r[1]-2)return false;
+      }
+      return true;
     }
-    const direct=take(x,y); if(direct) return direct;
+    function take(l,t){const box=[l,t,l+w,t+h];occupied.push(box);return box;}
+    if(fits(x,y))return take(x,y);
     // 각 사각형 바로 위·아래·옆으로 필요한 만큼만 움직인다.
-    const xs=[x],ys=[y];
+    const xs=new Set([x]),ys=new Set([y]);
     for(const r of occupied){
-      xs.push(clip(r[0]-w-4,innerWidth-w),clip(r[2]+4,innerWidth-w));
-      ys.push(clip(r[1]-h-4,innerHeight-h),clip(r[3]+4,innerHeight-h));
+      xs.add(clip(r[0]-w-4,maxX));xs.add(clip(r[2]+4,maxX));
+      ys.add(clip(r[1]-h-4,maxY));ys.add(clip(r[3]+4,maxY));
     }
-    const choices=[];
-    for(const l of new Set(xs)) for(const t of new Set(ys)) choices.push([l,t,(l-x)**2+(t-y)**2]);
-    choices.sort((a,b)=>a[2]-b[2]);
-    for(const [l,t] of choices){ const b=take(l,t); if(b) return b; }
-    return null;
+    // Keep the first fit at equal distance, exactly as the original stable ordering.
+    let best=Infinity,bestLeft,bestTop;
+    for(const l of xs){
+      const dx2=(l-x)**2;if(dx2>=best)continue;
+      for(const t of ys){
+        const distance=dx2+(t-y)**2;
+        if(distance>=best||!fits(l,t))continue;
+        best=distance;bestLeft=l;bestTop=t;
+      }
+    }
+    return best<Infinity?take(bestLeft,bestTop):null;
+  }
+  function screenPoint(x,y){
+    const [sx,sy]=w2s(x,y),dx=sx-W/2,dy=sy-H/2,cr=Math.cos(cam.rot),sr=Math.sin(cam.rot);
+    return [(W/2+cr*dx-sr*dy)*innerWidth/W,(H/2+sr*dx+cr*dy)*innerHeight/H];
   }
   function layoutTag(s,x,y,w,h,alignLeft=false){
-    const [sx,sy]=w2s(x,y),dx=sx-W/2,dy=sy-H/2,cr=Math.cos(cam.rot),sr=Math.sin(cam.rot);
-    const left=(W/2+cr*dx-sr*dy)*innerWidth/W-(alignLeft?0:w/2);
-    const top=(H/2+sr*dx+cr*dy)*innerHeight/H-h;
+    const [sx,sy]=screenPoint(x,y+spotOffset(s)),left=sx-(alignLeft?0:w/2),top=sy-h;
     if(left+w< -20||left>innerWidth+20||top< -120||top>innerHeight+60) return null;
     uiBoxes();
-    return s.tagBox=labelBox(left,top,w,h);
+    return s.tagBox=placeLabel(s,left,top,w,h);
   }
   // 키보드(rpg.js가 surv 모드에서 G.survKey로 넘긴다)
   const k0=G.survKey; G.survKey=function(e,down){
@@ -261,7 +329,24 @@ body:not(.surv) #pfui,#rmenu.on~#pfui{display:none}
     pylon(x0,y0,c,p); pylon(x1,y1,c,p);
     if(s.dir[1]>.5) roadTag(s,x1+50,Math.max(y0,y1)-PH*.45,true);
     else roadTag(s,L(.5)[0],Math.min(y0,y1)-PH-44); }
-  function draw(s){ if(off(s)) return; if(s.kind==='npc') npc(s); else if(s.kind==='portal') portal(s); else if(s.kind==='road') road(s); else small(s); }
+  function paint(s){ if(s.kind==='npc') npc(s); else if(s.kind==='portal') portal(s); else if(s.kind==='road') road(s); else small(s); }
+  const residentBounds={halfWidth:252,above:NPC_H+45};
+  function draw(s){
+    if(G.dun?.M?.terrain?.dispatchHall&&G.dun.separateLevels(pl,s))return;
+    if(off(s)||s.kind==='device'&&PF.worldView?.active()) return;
+    const m=G.dun?.M?.terrainVisible?G.dun.M:PF.room?.nativeMap;
+    if(m?.terrainVisible&&m.environmentArtReady){
+      if(m.room?.worldScene?.nativeSpots?.includes(s.id)){if(s!==act&&s.label)tag(s,s.x,s.y-155);return;}
+      if(s.id==='portal_town'&&s.kind==='portal'){
+        if(s!==act&&s.label)tag(s,s.x,s.y-170);
+        return;
+      }
+      if(s.kind==='road'&&(s.exit==='out'||m.room)){roadTag(s,s.x,s.y-PH*.7);return;}
+      if(m.room?.worldScene.stationArt&&s.kind==='mark'&&s.act?.startsWith('regional:')){if(s!==act)tag(s,s.x,s.y-150);return;}
+    }
+    if(m?.terrainVisible) G.dun.onGround(s.x,s.y,()=>s.kind==='npc'?G.dun.drawActor(s,()=>npc(s),residentBounds):paint(s),s);
+    else paint(s);
+  }
   // 그림 포탈은 앞의 둥근 받침에 올라선 영웅이 받침 앞에 보이게, 고리 문 밑동(그림 높이의 .81)을 기준으로 앞뒤를 가른다. 관문이 선 길 끝은 기둥이 선 경계 줄로
   const ky=s=>s.kind==='portal'&&art(s)?s.y-gateH(s)*.19:s.kind==='road'&&s.posts?Math.max(s.posts[0][1],s.posts[1][1]):s.y;
   const dp0=drawPlayer; drawPlayer=function(){

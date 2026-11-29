@@ -34,8 +34,9 @@ const HERO=34, STEP=50;
 function solid(M,x,y,fsy,gap){ const B=M.B;
   if(M.roomBlocked) return M.roomBlocked(x,y);
   if(x<B.l+80||x>B.r-80||y<B.t+80||y>B.b-60) return true;
-  if(M.regional?.terrain.some(t=>Math.hypot((x-t.x)/(t.rx+HERO),(y-t.y)/(t.ry+HERO*fsy))<1)) return true;
-  const L=M.grid.get(M.key(Math.floor(x/M.C),Math.floor(y/M.C)));
+  const surface=M.terrain?.walkable?M.terrain:null;
+  if(surface?!surface.walkable(x,y,HERO):M.regional?.terrain.some(t=>Math.hypot((x-t.x)/(t.rx+HERO),(y-t.y)/(t.ry+HERO*fsy))<1)) return true;
+  const L=!surface&&M.grid.get(M.key(Math.floor(x/M.C),Math.floor(y/M.C)));
   if(L) for(const p of L) if(Math.hypot((x-p.x)/(p.rx+HERO),(y-p.y)/(p.ry+HERO*fsy))<1) return true;
   for(const n of M.nodes||[]) if(!n.done&&n.e&&Math.hypot(x-n.x,(y-n.y)/fsy)<170) return true;
   const a=M.arena, dx=x-a.x, dy=(y-a.y)/fsy;
@@ -85,6 +86,8 @@ function ends(M,fsy,o){ const st=M.plazas.find(p=>p.k==='start'), a=M.arena, B=M
   if(!c){ c=pick(approach,B.b-70,(x,y)=>Math.hypot(x-st.x,y-st.y)>=o.safe+r+40);
     console.warn('frame/road.js: 입구 길 자리를 안전지대에서 '+SAFE_GAP+' 떨어진 아래 가장자리에 두지 못해 안전지대 바로 밖에 둔다',c); }
   const inM=c&&{x:c.x,y:c.y,dir:[0,1],ue:(B.b-c.y)/fsy,posts:c.y>=B.b-160?[[c.x-GW,B.b],[c.x+GW,B.b]]:null};
+  const landing=M.terrain?.research?.intake?.nodes.villageGate;
+  if(inM&&landing&&Math.hypot(inM.x-landing.x,inM.y-landing.y)<1)inM.floorHeight=landing.h;
   // 벽 위의 자리(왕의 방 가운데에서 바닥 거리 rr, 북쪽에서 각 t)
   const th=(M.props||[]).find(p=>p.throne), half=th?th.w()/2:0, rr=a.r-DOOR, wall=(d,t)=>[a.x+d*Math.sin(t),a.y-d*Math.cos(t)*fsy];
   // Find the rear opening on the authored wall, outside the throne's footprint.
@@ -128,7 +131,7 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
     // 앱을 숨기면 제압 기록이 경험치 회수보다 먼저 저장된다. 현재 판의 뒷문은 회수가 끝난 뒤 열린다.
     const pass=exit==='field'?!PF.regionMaps.villageObjective(zoneOf(p)):exit==='next'?(PF.quest?.canDepart?.(zoneOf(p))??story().cleared>zoneOf(p)):open(story(),p,exit)&&(exit!=='out'||!settling()&&!kingUp());
     const dest=p[0]==='v'&&exit==='field'?PF.regionMaps.read(PF.regionMaps.number(zoneOf(p)),'field').name:name(n.place);
-    return {exit,x:c.x,y:c.y,r,to:n.place,label:ro(dest),open:pass,dir:c.dir,ue:c.ue,posts:c.posts}; }
+    return {exit,x:c.x,y:c.y,r,to:n.place,label:ro(dest),open:pass,dir:c.dir,ue:c.ue,posts:c.posts,floorHeight:c.floorHeight}; }
   function list(){ const p=here(); if(!p) return [];
     if(p==='town'||p[0]==='v') return (PF.room.cur?.roads||[]).filter(m=>next(p,m.exit,F.COUNT)).map(m=>mouth(p,m.exit,m.r,{x:m.x,y:m.y,dir:m.dir||[1,0],ue:m.r,posts:null}));
     const M=F.M; if(!M) return [];
@@ -137,7 +140,9 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
     return L; }
   R.mouths=()=>list().map(({exit,x,y,r,label,open,to})=>({exit,x,y,r,label,open,to}));
   // 길 끝 바로 안쪽(나가는 쪽의 반대로 반경의 IN만큼, 아직 길 끝 안). 구역 지도에서 그 자리가 막혀 있으면 길 끝 가운데(걸어 닿는 칸)
-  function inside(m,M){ const x=m.x-m.dir[0]*m.r*IN, y=m.y-m.dir[1]*m.r*IN; return M&&solid(M,x,y,FSY,true)?{x:m.x,y:m.y}:{x,y}; }
+  function inside(m,M){ const x=m.x-m.dir[0]*m.r*IN, y=m.y-m.dir[1]*m.r*IN;
+    if(M&&(solid(M,x,y,FSY,true)||m.floorHeight!=null&&Math.abs(M.terrain.height(x,y)-m.floorHeight)>80))return {x:m.x,y:m.y};
+    return {x,y}; }
   // field.js begin이 opts.arrive(in·out)로 들어온 판의 첫 화면에 영웅을 세우는 자리
   R.arrival=(M,exit)=>{ const c=endsOf(M)[exit]; return c?inside({...c,r:ZR},M):null; };
   // 지금 구역 지도에서 걸어가는 꺾임점들(순수 route를 지금 지도·왕의 방 문 상태로). 구역 밖이면 null
@@ -213,22 +218,28 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
   function sync(L){ const s=L.map(m=>m.exit+':'+m.x+','+m.y+(m.open?'+':'-')).join('|');
     if(s===sig&&L.every(m=>PF.spots.list.some(q=>q.id==='road_'+m.exit))) return;
     sig=s;
-    for(const m of L) PF.spots.add({id:'road_'+m.exit,kind:'road',exit:m.exit,x:m.x,y:m.y,r:m.r,label:m.label,open:m.open,dir:m.dir,ue:m.ue,posts:m.posts}); }
+    for(const m of L) PF.spots.add({id:'road_'+m.exit,kind:'road',exit:m.exit,x:m.x,y:m.y,r:m.r,label:m.label,open:m.open,dir:m.dir,ue:m.ue,posts:m.posts,...(m.floorHeight==null?{}:{floorHeight:m.floorHeight})}); }
   // 매 화면(안쪽 갱신 뒤): 켜진 길 끝 안에 DWELL초 끊이지 않고 머물면 열린 길은 넘어가고(미뤄질 수 있다), 닫힌 길은 대사 한 번(궁극기 중에는 끝난 뒤에).
   // 발동한 길은 밖으로 나갈 때까지 꺼 둔다. 왕과 싸우는 중·제압 정산 전의 닫힌 문은 건너뛴다(끄지도, 머문 시간을 세지도, 대사도 내지 않는다):
   // 문 안에 선 채 왕이 쓰러지면 문이 열린 화면부터 머문 시간을 세어 0.35초 뒤 넘어간다(마무리 장면 등 바쁜 동안은 여느 때처럼 미뤄진다).
   // 장소에 들어온 첫 화면에는 모든 길이 꺼져 있다: 영웅이 서 있는 길 끝(도착한 길)은 밖으로 나가야 켜진다.
   // 미룬 넘어가기는 풀린 화면에 길로 미뤘으면 영웅이 아직 그 길 끝 안에 있을 때만 넘어가고, 아니면(궁극기가 영웅을 옮김) 버리고 그 길은 꺼 둔다.
   // 미룬 것이 막상 넘어가지 못하면(그 사이 잠긴 구역 등) 버리고 경고 한 번(목록은 이미 닫혀 있고 마을 도착 자리 pend도 go가 지운다)
+  function atMouth(m){
+    if(Math.hypot(pl.x-m.x,pl.gy-m.y)>m.r)return false;
+    if(m.floorHeight==null)return true;
+    const map=F.M,height=map?.environmentRide?.height??(map?.walkSurface||map?.terrain)?.height(pl.x,pl.gy);
+    return height!=null&&Math.abs(height-m.floorHeight)<80;
+  }
   function tick(rdt){ const r=G.frame.run;
     if(r!==key){ key=r; armed={}; dwell={}; sig=''; if(want&&want.run!==r) want=null; }
     if(G.mode!=='surv'||G.paused) return;
     const L=list(); sync(L);
     if(want&&!blocked()){ const w=want, m=w.exit&&L.find(q=>q.exit===w.exit); want=null;
-      if(!w.exit||m&&m.open&&Math.hypot(pl.x-m.x,pl.gy-m.y)<=m.r){ if(cross(w.from,w.exit,w.to,w.arrive)) return; console.warn('frame/road.js: 미뤄 둔 넘어가기('+w.to+')를 하지 못해 버렸다'); }
+      if(!w.exit||m&&m.open&&atMouth(m)){ if(cross(w.from,w.exit,w.to,w.arrive)) return; console.warn('frame/road.js: 미뤄 둔 넘어가기('+w.to+')를 하지 못해 버렸다'); }
       else armed[w.exit]=false; }
     for(const m of L){ const was=!!armed[m.exit]; armed[m.exit]=arm(was,{x:pl.x,y:pl.gy},m);
-      if(!was||want||Math.hypot(pl.x-m.x,pl.gy-m.y)>m.r||!m.open&&(kingUp()||settling())){ dwell[m.exit]=0; continue; }
+      if(!was||want||!atMouth(m)||!m.open&&(kingUp()||settling())){ dwell[m.exit]=0; continue; }
       if((dwell[m.exit]=(dwell[m.exit]||0)+rdt)<DWELL) continue;
       if(m.open){ armed[m.exit]=false; dwell[m.exit]=0; R.travel(m.exit); return; }
       if(PF.story.busy()) continue;
@@ -267,7 +278,7 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
     ctx.save(); poly(ctx,[at(ue-130,-BW),at(ue-130,BW),at(ue-20,BW),at(ue-20,-BW)]); ctx.clip();
     for(let i=0,v=-BW-160;v<BW+60;i++,v+=52){ ctx.fillStyle=i%2?'rgba(226,81,63,.5)':'rgba(235,167,78,.42)'; poly(ctx,[at(ue-130,v),at(ue-130,v+26),at(ue-20,v+136),at(ue-20,v+110)]); ctx.fill(); }
     ctx.restore(); glow(fx,s.x,s.y,s.r,RD,.08+.04*Math.sin(RT*3)); }
-  const prep0=drawBackground_prep; drawBackground_prep=function(){ prep0(); if(G.mode!=='surv') return;
+  const prep0=drawBackground_prep; drawBackground_prep=function(){ prep0(); if(G.mode!=='surv'||F.M?.terrainVisible) return;
     const L=PF.spots.list.filter(s=>s.kind==='road'); if(!L.length) return;
     applyCam(ctx); applyCam(fx);
     const lane=R.approach();

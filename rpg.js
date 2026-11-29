@@ -372,7 +372,9 @@ act=function(a){ if(G.mode!=='play'||G.paused) return; if(a==='basic') useBasic(
 
 // ============================================================ input
 const KMAP={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',KeyJ:'basic'};
-addEventListener('keydown',e=>{ e.stopImmediatePropagation();
+addEventListener('keydown',e=>{
+  if(e.target instanceof Element&&e.target.closest('#rmenu .hero-model, #rmenu [data-outfit]')) return;
+  e.stopImmediatePropagation();
   if(G.mode==='surv'){ if(G.survKey) G.survKey(e,true); return; }
   if(e.code==='Escape'){ if(G.mode==='play') setPause(!G.paused); return; }
   if(G.mode!=='play'||G.paused) return;
@@ -762,7 +764,7 @@ function contentError(error){
   retry.textContent='다시 불러오기'; retry.onclick=()=>location.reload();
   notice.append(retry); document.body.append(notice);
 }
-{ const s=document.createElement('script'); s.src='surv.js?v=52';
+{ const s=document.createElement('script'); s.src='surv.js?v=56';
   s.onload=()=>G.contentReady?G.contentReady.then(openMenu,contentError):contentError(new Error('surv.js'));
   s.onerror=()=>{
     if(typeof GAME_CONTENT_PACKS==='undefined'||GAME_CONTENT_PACKS.length) return contentError(new Error('surv.js'));

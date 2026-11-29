@@ -9,7 +9,7 @@ const chOf=zone=>Math.min(zone,COUNT-2);
 // 깬 구역 수(story.cleared)로 본 구역의 상태
 const state=(cleared,zone)=>zone<cleared?'cleared':zone===cleared?'open':'locked';
 // 안전지대는 월드 좌표의 원이다(바닥에 그리는 원도 같은 원)
-const inSafe=(zones,x,y)=>zones.some(z=>Math.hypot(x-z.x,y-z.y)<z.r);
+const inSafe=(zones,x,y,actor)=>zones.some(z=>Math.hypot(x-z.x,y-z.y)<z.r&&(!actor||!globalThis.RPG?.dun?.separateLevels?.(z,actor)));
 // 가장 가까운 안전지대의 중심. 안전지대가 없으면 null
 function respawn(zones,x,y){ let best=null, bd=Infinity;
   for(const z of zones){ const d=Math.hypot(x-z.x,y-z.y); if(d<bd){ bd=d; best=z; } }
@@ -96,8 +96,17 @@ body.pf-field #shud .mid{margin-right:162px}`;
   // 사건은 판을 다 닫은 뒤에 낸다: 그 판에서 아직 내지 않은 win, 그리고 마을로 떠날 때만 leave
   // 정산이 오류를 내도(hub.js 내보내기가 빠짐 등) 판은 닫는다: 닫지 못하면 떠나려 할 때마다 같은 오류가 나 사냥터에 갇힌다
   function end(leaving){ const c=cur; if(!c) return;
+    PF.serviceMachines?.stop();
+    PF.guildLift?.stop();
+    PF.creditBerth?.stop();
+    PF.avonStormHatch?.stop();
+    PF.quayPassage?.stop();
+    PF.intakeCircuit?.stop();
+    PF.anarchyFoundry?.stop();
+    PF.witnessCloister?.stop();
+    PF.floodplain?.stop();
     try{ if(kingDown(c)) winBook(c); pay(c,'leave'); bank(); }
-    finally{ PF.spots.clear(); PF.town.icons([]); document.body.classList.remove('pf-field'); if(quit) quit.innerHTML=quitH;
+    finally{ PF.dispatchService?.stop(); PF.exploration?.stop(); PF.avonLastService?.stop(); PF.elevatedTransit?.stop(); PF.relayCircuit?.stop(); PF.phaseBridge?.stop(); PF.spots.clear(); PF.town.icons([]); document.body.classList.remove('pf-field'); if(quit) quit.innerHTML=quitH;
       F.safeZones=[]; if(G.frame.run===c.run) G.frame.run=null; cur=null; }
     if(c.won&&!c.shown) emit('win',c);
     if(leaving) emit('leave',c,F.via?{via:F.via}:null); }
@@ -155,6 +164,7 @@ body.pf-field #shud .mid{margin-right:162px}`;
       M.king=null; V.boss=null; c.king=null; c.half=false; V.mk.length=0;
       for(let i=V.pj.length-1;i>=0;i--) if(V.pj[i].orb) V.pj.splice(i,1); }
     const p=respawn(F.safeZones,pl.x,pl.gy)||{x:pl.x,y:pl.gy};
+    if(M?.terrain?.dispatchHall)pl.groundSupport='street';
     pl.x=pl.home=p.x; pl.gy=p.y; pl.air=pl.airT=0; V.dash=null; anim.seq=null; cloth(); snap();
     G.hp=A.maxHp(); G.inv=DOWN_INV; PF.place.safe=true;
     if(M) M.msg={t:'쓰러짐 · 안전지대에서 다시 일어났습니다',sub:'',c:RD,t0:RT};
@@ -163,7 +173,7 @@ body.pf-field #shud .mid{margin-right:162px}`;
   // ---- 매 화면. 안쪽 갱신 전: 안전지대 안이면 피해를 받지 않고(surv.js의 무적 시간 G.inv) 자동 공격·스킬이 나가지 않는다(기본·스킬 대기 V.bcd·V.gcd)
   const u0=update; update=function(rdt){
     const on=live()&&!G.paused;
-    if(on&&!lock&&inSafe(F.safeZones,pl.x,pl.gy)){ G.inv=Math.max(G.inv,.1); V.bcd=Math.max(V.bcd,.1); V.gcd=Math.max(V.gcd,.1); }
+    if(on&&!lock&&inSafe(F.safeZones,pl.x,pl.gy,pl)){ G.inv=Math.max(G.inv,.1); V.bcd=Math.max(V.bcd,.1); V.gcd=Math.max(V.gcd,.1); }
     u0(rdt);
     if(on&&live()&&!G.paused) step(rdt);
     keepX=fightNow()?pl.x:null; };
@@ -176,8 +186,36 @@ body.pf-field #shud .mid{margin-right:162px}`;
   addEventListener('resize',()=>{ if(keepX!=null&&fightNow()){ pl.x=pl.home=keepX; snap(); } });
   // 이 판의 지도가 처음 보인 화면
   function begin(M){ const c=cur; c.M=M; c.done=M.done;
+    PF.exploration?.begin(M);
+    PF.dispatchService?.begin(M);
+    PF.serviceMachines?.begin(M);
+    PF.elevatedTransit?.begin(M);
+    PF.avonLastService?.begin(M);
+    PF.avonStormHatch?.begin(M);
+    PF.guildLift?.begin(M);
+    PF.creditBerth?.begin(M);
+    PF.quayPassage?.begin(M);
+    PF.intakeCircuit?.begin(M);
+    PF.anarchyFoundry?.begin(M);
+    PF.witnessCloister?.begin(M);
+    PF.floodplain?.begin(M);
+    PF.relayCircuit?.begin(M);
+    PF.phaseBridge?.begin(M);
     if(PF.continent) F.safeZones.push(...PF.continent.shelters(M));
-    const q=c.at||(c.arrive==='in'||c.arrive==='out')&&PF.road.arrival(M,c.arrive);
+    if(M.terrain?.receivingHall)F.safeZones.push(M.terrain.receivingHall.refuge);
+    if(M.terrain?.merchantQuarter){
+      const quarter=M.terrain.merchantQuarter;
+      F.safeZones.push({...quarter.at(0,-58),id:quarter.passage.id,kind:'bondedStreet',r:237,label:'상인 골목 계량소'});
+    }
+    const campus=M.regional?.design.research;
+    let landing=null;
+    if(campus){
+      const o=M.regional.sites.O;
+      landing={x:o.x+campus.arrival[0],y:o.y+campus.arrival[1],r:415,kind:'research',label:'제네시스 연구 정거장'};
+      F.safeZones.push(landing);
+    }
+    const marketEntry=c.arrive==='merchant-quarter'&&M.terrain?.merchantQuarter?.at(0,-148);
+    const q=c.at||(c.arrive==='in'||c.arrive==='out')&&PF.road.arrival(M,c.arrive)||c.arrive==='research'&&landing||marketEntry;
     if(q){
       const dx=q.x-pl.x, dy=q.y-pl.gy;
       pl.x=pl.home=q.x; pl.gy=q.y;
@@ -201,21 +239,31 @@ body.pf-field #shud .mid{margin-right:162px}`;
     M.msg={t:`${c.zone===7?'신호체 분리':'구역 제압'} · 크레딧 +${r.gold} · 장비 ${r.gear}`,sub:c.memoryXP?'기억 동기화 · '+c.memoryXP+' EXP':'',c:AM,t0:RT};
     emit('win',c); }
   function step(rdt){ const M=G.dun.M;
+    if(cur.M===M&&M) PF.dispatchService?.tick(M,rdt);
+    if(cur.M===M&&M) PF.serviceMachines?.tick(M,rdt);
+    if(cur.M===M&&M) PF.guildLift?.tick(M,rdt);
+    if(cur.M===M&&M) PF.creditBerth?.tick(M,rdt);
+    if(cur.M===M&&M) PF.avonStormHatch?.tick(M,rdt);
+    if(cur.M===M&&M) PF.quayPassage?.tick(M,rdt);
+    if(cur.M===M&&M) PF.intakeCircuit?.tick(M,rdt);
+    if(cur.M===M&&M) PF.anarchyFoundry?.tick(M,rdt);
+    if(cur.M===M&&M) PF.witnessCloister?.tick(M,rdt);
+    if(cur.M===M&&M) PF.floodplain?.tick(M,rdt);
     if(cur.leaveAfterUlt&&!ultimate()){ F.leave(); return; }
     if(M&&!cur.M&&M!==cur.stale) begin(M);
-    if(cur.M&&cur.M===M){ watch(M); if(!live()) return; }
+    if(cur.M&&cur.M===M){ watch(M); if(!live()) return; PF.exploration?.tick(M,rdt); PF.elevatedTransit?.tick(M,rdt); PF.avonLastService?.tick(M,rdt); PF.phaseBridge?.tick(M,rdt); PF.environmentHazards?.tick(M,rdt); }
     const Z=F.safeZones;
-    const shelter=Z.find(z=>z.kind&&Math.hypot(pl.x-z.x,pl.gy-z.y)<z.r);
+    const shelter=Z.find(z=>z.kind&&Math.hypot(pl.x-z.x,pl.gy-z.y)<z.r&&!G.dun.separateLevels(z,pl));
     // 안전지대 안의 적은 경계 밖으로, 적 탄은 경계에서 사라진다
     for(const e of V.en){ if(e.dead||e.d.node) continue;
       for(const z of Z){ const dx=e.x-z.x, dy=e.y-z.y, d=Math.hypot(dx,dy);
         const calm=shelter===z&&e!==M?.king?680:0;
-        if(d<z.r+calm){ const far=Math.max(z.r+1,Math.min(z.r+calm+1,d+rdt*1250)), k=far/(d||1);
+        if(d<z.r+calm&&!G.dun.separateLevels(z,e)){ const far=Math.max(z.r+1,Math.min(z.r+calm+1,d+rdt*1250)), k=far/(d||1);
           e.x=z.x+(d?dx:1)*k; e.y=z.y+(d?dy:0)*k; } } }
-    for(let i=V.pj.length-1;i>=0;i--){ const p=V.pj[i]; if(p.orb&&inSafe(Z,p.x,p.y)) V.pj.splice(i,1); }
+    for(let i=V.pj.length-1;i>=0;i--){ const p=V.pj[i]; if(p.orb&&inSafe(Z,p.x,p.y,p)) V.pj.splice(i,1); }
     // 체력이 0이 된 길이 hurt가 아니어도(직접 넣은 값 등) 쓰러짐으로 받는다
     if(G.hp<=0&&!lock){down();return;}
-    const safe=inSafe(Z,pl.x,pl.gy); PF.place.safe=safe;
+    const safe=inSafe(Z,pl.x,pl.gy,pl); PF.place.safe=safe;
     if(safe&&!lock){ const mx=A.maxHp(); G.hp=Math.max(G.hp,Math.min(mx,G.hp+mx*REGEN*rdt)); } }
 
   // ---- 바닥: 안전지대 경계(dun.js 바닥 위, 소품·영웅 아래)와 작은 "안전지대" 글자.
@@ -227,6 +275,7 @@ body.pf-field #shud .mid{margin-right:162px}`;
     ctx.lineWidth=4*px; ctx.strokeStyle='rgba(2,10,12,.85)'; ctx.strokeText('안전지대',x,ty); ctx.fillStyle='#E4ECEC'; ctx.fillText('안전지대',x,ty); ctx.restore(); }
   function drawSafe(z){ const {x,y,r}=z, mk=PF.art.img('safe_mark');
     if(z.kind) return;
+    if(G.dun.M?.terrainVisible&&G.dun.M.environmentArtReady)return label(x,y,r);
     if(mk){ const k=S*cam.z*1.25, R=r/MARK_R, im=PF.art.fit('safe_mark',2*R*k,2*R*k)||mk;
       ctx.globalAlpha=.92; ctx.drawImage(im,x-R,y-R,2*R,2*R); ctx.globalAlpha=1;
       if(PF.art.img('camp_beacon')){ const b=CAMP.props.find(p=>p.art==='camp_beacon'), f=.94+.06*Math.sin(RT*.9);
@@ -237,7 +286,16 @@ body.pf-field #shud .mid{margin-right:162px}`;
     fx.strokeStyle=hexA(HC,.8); fx.lineWidth=7; fx.beginPath(); fx.arc(x,y,r,0,TAU); fx.stroke();
     fx.setLineDash([40,34]); fx.lineDashOffset=-RT*40; fx.strokeStyle=hexA(HC,.4); fx.lineWidth=4; fx.beginPath(); fx.arc(x,y,r-26,0,TAU); fx.stroke(); fx.setLineDash([]);
     label(x,y,r); }
-  const prep0=drawBackground_prep; drawBackground_prep=function(){ prep0(); if(!live()) return; applyCam(ctx); applyCam(fx); for(const z of F.safeZones) drawSafe(z); ctx.setTransform(1,0,0,1,0,0); };
+  const prep0=drawBackground_prep; drawBackground_prep=function(){
+    prep0(); if(!live()) return;
+    applyCam(ctx); applyCam(fx);
+    for(const z of F.safeZones){
+      if(G.dun?.separateLevels?.(pl,z))continue;
+      if(G.dun.M?.terrainVisible)G.dun.onGround(z.x,z.y,()=>drawSafe(z));
+      else drawSafe(z);
+    }
+    ctx.setTransform(1,0,0,1,0,0);
+  };
 
   // ---- 입구 야영지(그림만, 걸어서 지나갈 수 있다): 안전지대 중심에서 {dx,dy}(그림 바닥), 월드 높이 h. 천막은 왼쪽 뒤, 투광등 탑은 가운데 뒤(차가운 흰빛),
   // 보급품은 왼쪽 앞. 오른쪽 아래의 관문(작은 고리 문, 높이 gate)과 시작점(중심)·관문으로 가는 길은 비워 둔다.
@@ -247,7 +305,7 @@ body.pf-field #shud .mid{margin-right:162px}`;
   const coldPool=()=>cold||(cold=(()=>{ const n=document.createElement('canvas'); n.width=n.height=128; const g=n.getContext('2d'), q=g.createRadialGradient(64,64,0,64,64,64);
     q.addColorStop(0,'rgba(214,232,236,.8)'); q.addColorStop(.35,'rgba(190,214,222,.32)'); q.addColorStop(1,'rgba(170,200,210,0)'); g.fillStyle=q; g.fillRect(0,0,128,128); return n; })());
   const camp=[]; let ci=0;
-  function campList(){ camp.length=0; ci=0; const z=F.safeZones[0]; if(!z) return; const {hw,hh}=X.view();
+  function campList(){ camp.length=0; ci=0; const z=F.safeZones[0]; if(!z||G.dun.M?.terrainVisible&&G.dun.M.environmentArtReady) return; const {hw,hh}=X.view();
     for(const c of CAMP.props){ const im=PF.art.img(c.art); if(!im) continue; const x=z.x+c.dx, y=z.y+c.dy, w=c.h*im.naturalWidth/im.naturalHeight;
       if(x+w<cam.x-hw-200||x-w>cam.x+hw+200||y<cam.y-hh-200||y-c.h>cam.y+hh+200) continue; camp.push({c,x,y,w,im}); }
     camp.sort((a,b)=>a.y-b.y); }
@@ -256,7 +314,11 @@ body.pf-field #shud .mid{margin-right:162px}`;
     ctx.globalAlpha=y>pl.gy&&y-h*.92<pl.gy-40&&Math.abs(pl.x-x)<w*.42?.42:1; ctx.drawImage(src,x-w/2,y-h,w,h); ctx.globalAlpha=1;
     // 투광등 머리와 초록 경광등의 작은 빛(fx, 미리 그린 빛 그림)
     if(c.art==='camp_beacon'){ glow(fx,x-w*.33,y-h*.79,110,'#DDEEF0',.34); glow(fx,x-w*.18,y-h*.97,46,'#7FE0A0',.3+.12*Math.sin(RT*3)); } }
-  function campUpTo(y){ while(ci<camp.length&&camp[ci].y<y) campProp(camp[ci++]); }
+  function campUpTo(y){ while(ci<camp.length&&camp[ci].y<y){
+    const q=camp[ci++];
+    if(G.dun.M?.terrainVisible)G.dun.onGround(q.x,q.y,()=>campProp(q));
+    else campProp(q);
+  } }
   const de0=drawEnemy; drawEnemy=function(){ if(live()) campList(); de0(); if(live()) campUpTo(pl.gy??0); };
   const dp0=drawPlayer; drawPlayer=function(){ dp0(); if(live()) campUpTo(1e9); };
   const fd0=G.foeDraw; G.foeDraw=function(e){ if(live()) campUpTo(e.y); return fd0?fd0(e):false; };

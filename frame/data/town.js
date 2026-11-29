@@ -11,6 +11,7 @@
 const B=(art,x,y,h,o)=>({art,x,y,h,...o}), L=(x,y)=>B('p_lamp',x,y,540,{light:1});
 const ST=2000;
 const TOWN={id:'town',w:14200,h:3600,floor:'assets/menu/f_z7.webp',accent:'#7FF3FF',start:{x:4000,y:1900},solid:true,
+  worldScene:{biome:'albanyTerminus',nativeSpots:['portal_map'],terraces:[[7550,1450,480,285,24],[1930,3160,430,220,18]]},
   // 바닥: 레일·해치 없는 포장 조각을 작게 깔고, 레일은 길에만 띠로 놓는다(room.js). fence:false는 지도 테두리의 빛 울타리를 끈다.
   // 레일 간격은 floorScale×270 = 194로 포탈 받침 앞 레일과 같다
   floorArt:'floor_plain',floorScale:.72,rail:'rail',fence:false,

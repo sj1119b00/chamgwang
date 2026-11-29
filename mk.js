@@ -619,6 +619,19 @@ function trail(ox,oy){ const N=22, step=.0034, pts=[]; for(let i=0;i<=N;i++){ co
     quad(p.m,p.t,q.t,q.m,`rgba(255,${Math.round(90+165*k*k)},${Math.round(90+165*k*k)},${(a*.45).toFixed(3)})`);
     fx.strokeStyle=`rgba(255,255,255,${a.toFixed(3)})`; fx.lineWidth=2.6*k+.6; fx.lineCap='round'; fx.beginPath(); fx.moveTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.stroke(); }
   fx.restore(); }
+function liveBody(g,ox,oy,light){
+  return !!window.PlayableHuman?.paint(g,pl.cls,M,ox,oy,st.phase,SC,FSY,RT,light);
+}
+function equipmentLight(ox,oy){
+  const socket={mage:'st',pyro:'hr',gunner:'st',fist:'hr'}[pl.cls];
+  if(!socket||!M.J[socket])return;
+  const p=proj(M.J[socket],ox,oy,M.yaw),radius=pl.cls==='pyro'?21:11;
+  const x=p[0],y=p[1]-(pl.cls==='pyro'?12:0);
+  fx.save();fx.globalCompositeOperation='lighter';fx.globalAlpha=.37;
+  const light=fx.createRadialGradient(x,y,0,x,y,radius);
+  light.addColorStop(0,ST.acc);light.addColorStop(1,'transparent');
+  fx.fillStyle=light;fx.fillRect(x-radius,y-radius,2*radius,2*radius);fx.restore();
+}
 function draw(g){ if(!M.J||M.cls!==pl.cls)tick(0,0); if(!M.J) return; const [ox,oy]=origin(), J=M.J, main=g===ctx;
   if(main){ const L=lightOf(ox,oy); shadow(g,J,ox,oy,M.yaw,L);
     // where he was: the dash leaves his shape behind in the blade's colour
@@ -626,11 +639,14 @@ function draw(g){ if(!M.J||M.cls!==pl.cls)tick(0,0); if(!M.J) return; const [ox,
     if(M.slide&&M.slide.t<M.slide.dur+.1){ const k0=Math.min(1,M.slide.t/M.slide.dur); for(let i=1;i<=4;i++){ const u=i/5, x=mixn(ox,M.slide.x,u*(1-k0*.3)), y=mixn(oy,M.slide.y,u*(1-k0*.3)); fx.globalAlpha=.3*(1-u)*(1-Math.max(0,(M.slide.t-M.slide.dur)/.1)); figure(fx,J,x,y,M.yaw,{flat:'#ff3038'}); } }
     for(const q of M.ghosts){ const k=q.t/q.life; fx.globalAlpha=(1-k)*(1-k)*q.a; figure(fx,q.J,q.x,q.y,q.yaw,{flat:q.c}); }
     fx.restore();
-    const behind=M.scarf&&M.scarf[4].y<=oy+proj(J.nk,0,0,M.yaw)[4]; if(behind&&M.scarf){ ribbon(g,M.scarf,ST.scarf[0],ST.scarf[1],ST.acc2); }
-    figure(g,J,ox,oy,M.yaw,{L,P:M.P}); if(M.hair) ribbon(g,M.hair,4.5,1.2,'#14121c'); if(!behind&&M.scarf) ribbon(g,M.scarf,ST.scarf[0],ST.scarf[1],ST.acc);
+    if(liveBody(g,ox,oy,L)) equipmentLight(ox,oy);
+    else {
+      const behind=M.scarf&&M.scarf[4].y<=oy+proj(J.nk,0,0,M.yaw)[4]; if(behind&&M.scarf){ ribbon(g,M.scarf,ST.scarf[0],ST.scarf[1],ST.acc2); }
+      figure(g,J,ox,oy,M.yaw,{L,P:M.P}); if(M.hair) ribbon(g,M.hair,4.5,1.2,'#14121c'); if(!behind&&M.scarf) ribbon(g,M.scarf,ST.scarf[0],ST.scarf[1],ST.acc);
+    }
     if(ST.w==='katana') trail(ox,oy);
     if(ST.w==='katana'&&M.P.gr>=.5&&M.P.sf>.5){ const b=proj(J.sb,ox,oy,M.yaw), t=proj(J.st,ox,oy,M.yaw); fx.save(); fx.globalCompositeOperation='lighter'; fx.lineCap='round'; fx.strokeStyle='rgba(255,70,80,.35)'; fx.lineWidth=7; fx.beginPath(); fx.moveTo(b[0],b[1]); fx.lineTo(t[0],t[1]); fx.stroke(); fx.strokeStyle='rgba(255,255,255,.55)'; fx.lineWidth=1.6; fx.stroke(); fx.restore(); }
-  } else figure(g,J,ox,oy,M.yaw,{P:M.P,eye:false}); }
+  } else if(!liveBody(g,ox,oy)) figure(g,J,ox,oy,M.yaw,{P:M.P,eye:false}); }
 // afterimages that act on their own: each waits in the draw stance where it was put, crosses to its mark in one cut, and fades
 M.shades=[]; let READY=null; const SH=1.7;
 function shade(o){ M.shades.push(Object.assign({t:0,wait:0,dur:.1,clip:'cutA',c:'#bcd0ff'},o)); }
@@ -649,13 +665,17 @@ const dpb0=drawPlayerBody; drawPlayerBody=function(g){ if(on()){draw(g);return;}
 // the hero over every effect, edged in his colour (the effect layer is composited by now)
 function over(){ if(!M.J) return; const [ox,oy]=origin(), J=M.J, o=2.2/(S*cam.z); ctx.save();
   if(lock){ /* under the brightest effects he keeps a dark ground of his own */ const cy=oy-.3*SC, gr=ctx.createRadialGradient(ox,cy,SC*.1,ox,cy,SC*.62); gr.addColorStop(0,'rgba(6,3,10,.5)'); gr.addColorStop(1,'rgba(6,3,10,0)'); ctx.fillStyle=gr; ctx.beginPath(); ctx.ellipse(ox,cy,SC*.62,SC*.62,0,0,7); ctx.fill(); }
+  if(liveBody(ctx,ox,oy)){ctx.restore();return;}
   ctx.globalAlpha=.9;
   for(const [dx,dy] of [[o,0],[-o,0],[0,o],[0,-o],[o*.7,o*.7],[-o*.7,o*.7],[o*.7,-o*.7],[-o*.7,-o*.7]]) figure(ctx,J,ox+dx,oy+dy,M.yaw,{flat:'#0c0612'});
   ctx.globalAlpha=1; if(M.scarf) ribbon(ctx,M.scarf,ST.scarf[0],ST.scarf[1],ST.acc); figure(ctx,J,ox,oy,M.yaw,{L:lightOf(ox,oy),P:M.P,eye:false}); if(M.hair) ribbon(ctx,M.hair,4.5,1.2,'#14121c'); ctx.restore(); }
 // the old skeleton's own drawing (body, scarf, weapon light) is skipped: he is hidden for that call and drawn here instead
 const dp0=drawPlayer; drawPlayer=function(){
   if(!on())return dp0();
-  const v=pl.visible;pl.visible=false;dp0();pl.visible=v;drawShades();if(v&&pl.gy!=null)draw(ctx);
+  const v=pl.visible;pl.visible=false;dp0();pl.visible=v;drawShades();
+  if(v&&pl.gy!=null){
+    if(RPG.dun?.M?.terrainVisible)RPG.dun.drawActor(pl,()=>draw(ctx));else draw(ctx);
+  }
 };
 // outside the ultimates the painted sequences still drive the timing; each one becomes a cut of the mannequin toward the nearest enemy
 const ATK={gs:'cutA',gm:'cutC',gu:'cutD',gk:'cutA',gt:'cutB',gp:'cutC',gc:'cutA',gw:'raise'}; let atkN=0;
@@ -671,6 +691,8 @@ function overlayCamera(g,ox,oy){ const z=S*cam.z, cr=Math.cos(cam.rot), sr=Math.
   if(t>.001){ const sx=spx/W, sy=1-spy/H, A=sy-.5-.06*(1-t), uy=(A*(1+t)+.56*(1-t))/((1-t)+2*t*A), tm=(1+t*(1-2*uy))/(1-t); px=(.5+(sx-.5)*tm)*W; py=(1-uy)*H; k=tm; }
   g.save(); g.setTransform(1,0,0,1,0,0); g.translate(px,py); g.scale(k,k); g.translate(-spx,-spy); g.translate(W/2,H/2); g.rotate(cam.rot); g.scale(z,z); g.translate(-cam.x+cam.sx,-cam.y+cam.sy); }
 function overTop(){ if(!M.J) return; const [ox,oy]=origin(), J=M.J, g=tctx, z=S*cam.z; overlayCamera(g,ox,oy);
+  const path=RPG.dun?.actorClip?.(pl);if(path)g.clip(path,'evenodd');
+  if(liveBody(g,ox,oy)){g.restore();return;}
   const o=1.5/z; g.globalAlpha=.6; for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) figure(g,J,ox+dx*o,oy+dy*o,M.yaw,{flat:'#0a0410'}); g.globalAlpha=.78;
   if(M.scarf) ribbon(g,M.scarf,ST.scarf[0],ST.scarf[1],ST.acc); figure(g,J,ox,oy,M.yaw,{L:lightOf(ox,oy),P:M.P,eye:false}); if(M.hair) ribbon(g,M.hair,4.5,1.2,'#14121c'); g.restore(); }
 // An echo borrows a sampled pose without moving the player. Its leading blade follows the actual hit path.
@@ -785,7 +807,9 @@ function drawEchoes(){ for(let i=echoes.length-1;i>=0;i--){ const e=echoes[i], t
   else drawEcho(e,t);
 } }
 const rend0=render; render=function(){ rend0(); if(echoes.length) drawEchoes(); if(on()&&lock&&pl.visible&&pl.gy!=null) overTop(); };
-const hud0=drawHUD; drawHUD=function(){ if(on()&&pl.visible&&pl.gy!=null){ applyCam(ctx); over(); } hud0(); };
+const hud0=drawHUD; drawHUD=function(){ if(on()&&pl.visible&&pl.gy!=null){
+  applyCam(ctx);if(RPG.dun?.M?.terrainVisible)RPG.dun.drawActor(pl,over);else over();
+} hud0(); };
 // ranged heroes: the skill files call RangedHero.pose(name) right after facing the target; that facing is the clip's yaw
 let aimA=0;
 function ranged(name){ if(!on()||(ST.w!=='bow'&&ST.w!=='rifle')) return;

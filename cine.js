@@ -236,7 +236,7 @@ C.floorTex=(name,x,y,r,o={})=>{ const h={name,x,y,r,rot:o.rot||0,a:o.a??1,c:o.c,
 
 // ---------------------------------------------------------------- the kill wave: everyone on screen dies in a ripple outward from a point, flung away from it
 C.sweep=(cx,cy,D,o={})=>{ const sp=o.speed||3200, L=o.list||onScreen(300); V.blast={x:cx,y:cy,p:o.push??1};
-  for(const e of L){ const d=Math.hypot(e.x-cx,e.y-cy), t=Math.min(o.max??.7,d/sp); after(t,()=>{ if(e.dead) return; ultHit(e,D,cx,cy); if(o.fx) o.fx(e); }); } };
+  for(const e of L){ if(!X.canTarget(e)) continue; const d=Math.hypot(e.x-cx,e.y-cy), t=Math.min(o.max??.7,d/sp); after(t,()=>{ if(e.dead||!X.canTarget(e)) return; ultHit(e,D,cx,cy); if(o.fx) o.fx(e); }); } };
 
 // the place something huge is about to land: a lit, closing target on the floor
 C.omen=(x,y,r,c,dur)=>{ K.add(dur,k=>K.floor(K.st(12,'alpha',{L:0}),x,y,r*(.4+.9*k),null,0,[0,0,0],.2+.45*k)); X.draw(dur,k=>{ const e=k*k, rr=r*(1.3-.3*e), pu=.8+.2*Math.sin(RT*26);

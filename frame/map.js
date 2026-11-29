@@ -44,7 +44,12 @@ function picture(im){
   }
   return null;
 }
-function terrainVersion(a){ return artRevision+(a.room?PF.art.ver:0); }
+function terrainVersion(a){
+  const ground=a.M?.terrain;
+  if(a.field&&a.M?.terrainVisible&&ground?.galleries)return ground.phaseBridge?.state.armed?'gallery-archive':'gallery';
+  if(a.field&&a.M?.terrainVisible&&ground?.sample)return PF.fieldSurvey.version(a.M);
+  return artRevision+(a.room?PF.art.ver:0);
+}
 function area(){
   const place=PF.place.cur, run=G.frame.run;
   if(!run||G.mode!=='surv'||place!==run.kind) return null;
@@ -69,12 +74,39 @@ function section(a){
 function terrain(a){
   const version=terrainVersion(a);
   if(a.texture&&a.version===version) return a.texture;
+  const native=a.field&&a.M?.terrainVisible&&a.M.terrain?.sample&&!a.M.terrain.galleries;
+  const survey=native&&PF.fieldSurvey.peek(a.M);
+  if(native&&(!survey||survey.draft)){
+    PF.fieldSurvey.prepare(a.M,()=>{if(cached===a){a.version=null;if(paintTerrain&&PF.win.cur==='map')paintTerrain();}});
+  }
   const B=a.B, w=B.r-B.l, h=B.b-B.t;
+  if(native){
+    const c=document.createElement('canvas');
+    // Publish the actual survey bitmap directly, avoiding a second 1200px
+    // enlargement and GPU upload on every draft, refinement and water change.
+    c.width=survey?.width||48;c.height=survey?.height||Math.max(1,Math.round(48*h/w));
+    const context=c.getContext('2d');
+    if(survey)context.putImageData(new ImageData(survey.pixels,c.width,c.height),0,0);
+    else{context.fillStyle='#263633';context.fillRect(0,0,c.width,c.height);}
+    if(survey&&a.M.arena?.design){
+      context.setTransform(c.width/w,0,0,c.height/h,-B.l*c.width/w,-B.t*c.height/h);
+      PF.regionScenery.boundary(context,a.M.arena,fsY);context.strokeStyle='#c0a28e';context.lineWidth=.8*w/c.width;context.stroke();
+    }
+    a.texture=c;a.version=version;return c;
+  }
   const canvas=document.createElement('canvas'), scale=1200/Math.max(w,h);
   canvas.width=Math.ceil(w*scale); canvas.height=Math.ceil(h*scale);
   const g=canvas.getContext('2d');
   g.setTransform(scale,0,0,scale,-B.l*scale,-B.t*scale);
   const color=tone(a.zone);
+  if(a.field&&a.M?.terrainVisible&&a.M.terrain?.galleries){
+    const design=a.M.regional.design,royal=design.galleries.style==='royal';
+    const abyss=g.createLinearGradient(B.l,B.b,B.r,B.t);
+    abyss.addColorStop(0,royal?'#242032':'#231c1e');abyss.addColorStop(1,royal?'#101725':'#412b27');
+    g.fillStyle=abyss;g.fillRect(B.l,B.t,w,h);
+    PF.galleries.drawPlan(g,a.M.terrain,design,scale);
+    a.texture=canvas;a.version=version;return canvas;
+  }
   const ground=g.createLinearGradient(B.l,B.b,B.r,B.t);
   ground.addColorStop(0,a.room?'#213b39':'#263634'); ground.addColorStop(1,a.room?'#152d33':'#332c32');
   g.fillStyle=ground; g.fillRect(B.l,B.t,w,h);

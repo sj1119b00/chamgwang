@@ -53,7 +53,7 @@ function skyline(o={}){ if(!F.on) return; const b=K.mats(), dur=o.dur||.34, H=o.
   GFX.add(dur,(k,t)=>{ const p=tip(), g=eo3(sat(t/(dur*.55))), f=sat((t-dur*.45)/(dur*.55)), ps=[]; for(let i=0;i<6;i++){ const u=mix(f,g,i/5); ps.push({x:p.x+Math.sin(u*7+sd)*16,y:p.y,z:p.z+u*H,w:(o.w||26)*(.35+.65*Math.sin(Math.PI*i/5))}); }
     F.ribbon(b.trB,ps,{cA:PL.d,cB:PL.b,cC:PL.h,cM:PL.m,gain:2.4,a:1-f*f,t0:sd,fd:[.06,.04,0,0]}); F.ribbon(b.trC,ps.map(q=>({x:q.x,y:q.y,z:q.z,w:q.w*.4})),{...CC,gain:4,a:1-f,t0:sd,fd:[.06,.04,0,0]}); },o.delay||0); }
 // STRIKE: the body is thrown first and the damage comes a moment later, so what dies is seen to fly before it goes
-function strike(e,d,o={},dl=.14){ if(!e||e.dead||e.fake) return; K.knock(e,{from:[o.sx??pl.x,o.sy??pl.gy],dir:o.dir,dist:o.push||0,up:o.up||0,stun:Math.max(o.stun||0,dl+.12)}); e.flash=Math.min(e.flash,.5);
+function strike(e,d,o={},dl=.14){ if(!e||e.dead||e.fake||!X.canTarget(e)) return; K.knock(e,{from:[o.sx??pl.x,o.sy??pl.gy],dir:o.dir,dist:o.push||0,up:o.up||0,stun:Math.max(o.stun||0,dl+.12)}); e.flash=Math.min(e.flash,.5);
   after(dl,()=>{ if(!e.dead) dmg(e,d,{kb:0,big:o.big,stun:o.stun,sx:o.sx,sy:o.sy}); }); }
 // BEAD: a small hit that sits on the body it struck: a bead of spirit plasma that swells and bursts, a white heart in it, sparks thrown on the way the blow went
 let beadT=-1, beadN=0;
@@ -119,7 +119,7 @@ function stream(e,d,da=0){ const a0=angTo(e)+da, SP=1900, TL=820, W=112, hz=BODY
     F.quad(b.glowG,hx,hy,210,210,0,{...C,a:.5*(1-f),gain:1.1});
     F.bill(b.glowO,hx,hy,zh,58*(1-hf),58*(1-hf),0,{...CW,a:1-hf,gain:3.2});
     if(!dead&&t-st.pt>.02){ st.pt=t; GFX.pt({x:hx-ux*rand(40,300),y:hy-uy*rand(40,300),z:zh+rand(-40,40),vx:p.vx*.3,vy:p.vy*.3,vz:rand(-40,40),g:0,drag:3,life:rand(.16,.3),s:rand(3.5,6.5),m:3,len:.07,c:GFX.rgb(PJ.s),c2:PJ.b,c3:PJ.h,L:3}); } });
-  V.pj.push(p); return p; }
+  RPG.sv.fireProjectile(p); return p; }
 // CHARGE: spirit set into a body. A seal closes over its head while a ball of plasma swells on it and the ones round it are drawn in; then it
 // goes off: a hard white star and a ring that snaps out, rays over the floor, one short ball of jade fire, everything near it thrown outward.
 // What it leaves is a cracked, glowing floor that cools. Evolved: what is left in the ones it caught goes off a second time.
@@ -213,7 +213,7 @@ const order=Object.keys(sk);
 // first pair goes for the nearest one, bending in from either side; the bolts that come with levels take the next nearest.
 function basic(){ const e=nearest(850); if(!e) return false; const a=angTo(e); face(a); fling(true); const n=2+Math.floor((L('sh_basic')-1)/2), d=1100*A.mul('sh_basic');
   cast({dur:.3,s:.85,hand:1}); swing(a);
-  after(.1,()=>{ const T=V.en.filter(o=>!o.dead&&Math.hypot(o.x-pl.x,o.y-pl.gy)<900).sort((a,b)=>Math.hypot(a.x-pl.x,a.y-pl.gy)-Math.hypot(b.x-pl.x,b.y-pl.gy)); if(!T.length) return;
+  after(.1,()=>{ const T=V.en.filter(o=>!o.dead&&X.canTarget(o)&&Math.hypot(o.x-pl.x,o.y-pl.gy)<900).sort((a,b)=>Math.hypot(a.x-pl.x,a.y-pl.gy)-Math.hypot(b.x-pl.x,b.y-pl.gy)); if(!T.length) return;
     for(let k=0;k<n;k++) after(k*.05,()=>{ let t=T[(k>>1)%T.length]; if(t.dead) t=nearest(900); if(t) stream(t,d,(k%2?1:-1)*.3); }); sfx('whoosh',1.6,.45); });
   return true; }
 const SKILL={
@@ -289,11 +289,11 @@ const SKILL={
     // motes that climb through him: the healing itself
     const motes=n=>{ for(let i=0;i<n;i++){ const a=rand(0,TAU), r=rand(20,110); GFX.pt({x:pl.x+Math.cos(a)*r,y:pl.gy+Math.sin(a)*r*FSY,z:rand(0,60),vx:0,vy:0,vz:rand(260,520),g:-60,drag:.6,life:rand(.5,.9),s:rand(4,8),m:3,len:.07,c:GFX.rgb(HEAL.s),c2:HEAL.b,c3:HEAL.h,L:3}); } };
     rise(5); motes(10);
-    V.zones.push({follow:true,r:R0,life:LIFE,tick:.5,fx:null,fn:e=>{ dmg(e,d,{kb:.5}); if(st.n++<8){ blade(e.x,e.y,{abs:1,h:rand(240,330),g:.9,dur:.4}); hitFx(e,C1,.9); K.sparks(e.x,e.y,8,{pal:HEAL,n:4,sp:[80,300],up:900,g:600,life:[.25,.5]}); } else hitFx(e,C1,.9); },
+    RPG.sv.addZone({follow:true,r:R0,life:LIFE,tick:.5,fx:null,fn:e=>{ dmg(e,d,{kb:.5}); if(st.n++<8){ blade(e.x,e.y,{abs:1,h:rand(240,330),g:.9,dur:.4}); hitFx(e,C1,.9); K.sparks(e.x,e.y,8,{pal:HEAL,n:4,sp:[80,300],up:900,g:600,life:[.25,.5]}); } else hitFx(e,C1,.9); },
       onTick:()=>{ st.n=0; st.beat=RT; heal(k/6); rise(5); motes(8); K.embers(pl.x,pl.gy,330,{pal:HEAL,n:8,life:1.1,up:520}); GFX.light(pl.x,pl.gy,620,HEAL.l,.5,.3,{z:140}); }}); }},
   // ROCK FALL (round boulders): over each of the nearest heads a shadow gathers inside one closing band of jade; a pale boulder comes down
   // on it dragging light, throws up what it lands on in a burst of dust and a ring of jade, cracks the floor, and breaks up almost at once.
-  sh_rock:{fn(id){ const n=EVO(id)?7:4, d=D(id), b=K.mats(); const pick=R=>V.en.filter(o=>!o.dead&&Math.hypot(o.x-pl.x,(o.y-pl.gy)/FSY)<R).sort((p,q)=>Math.hypot(p.x-pl.x,p.y-pl.gy)-Math.hypot(q.x-pl.x,q.y-pl.gy)).slice(0,n); let T=pick(760);
+  sh_rock:{fn(id){ const n=EVO(id)?7:4, d=D(id), b=K.mats(); const pick=R=>V.en.filter(o=>!o.dead&&X.canTarget(o)&&Math.hypot(o.x-pl.x,(o.y-pl.gy)/FSY)<R).sort((p,q)=>Math.hypot(p.x-pl.x,p.y-pl.gy)-Math.hypot(q.x-pl.x,q.y-pl.gy)).slice(0,n); let T=pick(760);
     if(!T.length){ if(!demo(id)) return false; T=pick(1300); if(!T.length) T=[ahead(380)]; } raise(); sfx('rumble',.8); cast({s:1.2,dur:.4}); skyline({h:620,dur:.3,delay:.06,w:30});
     // every stone has a place: a head, or (when there are fewer heads than stones) a spot well clear of the others
     const spots=[]; for(let i=0;i<n;i++){ const e=T[i%T.length], own=i<T.length, a=i*2.4+1, r=own?0:rand(260,340); spots.push({e:own&&!e.fake?e:null,x:e.x+Math.cos(a)*r,y:e.y+Math.sin(a)*r*FSY}); }
@@ -339,9 +339,9 @@ const SKILL={
     after(TB,()=>{ hitstop=Math.max(hitstop,.03); trauma=Math.min(1,trauma+.18); st.beat=RT;
       const L=[]; inCircle(x,y,R*1.35,o=>L.push(o)); L.sort((p,q)=>Math.hypot(p.x-x,p.y-y)-Math.hypot(q.x-x,q.y-y));
       L.forEach((o,i)=>{ const dd=Math.hypot(o.x-x,(o.y-y)/FSY); if(dd>R*.7) K.knock(o,{from:[2*o.x-x,2*o.y-y],dist:dd-R*.55,fx:0}); o.stun=Math.max(o.stun,LIFE-TB+.1); if(!o.d.heavy&&!o.d.boss) o.vz=Math.max(o.vz,260); if(i<8){ hitFx(o,GD.l,.8); K.mark(o,'seal',{dur:LIFE-TB+.2,s:.85,pal:GD}); } held.push(o); }); });
-    for(const bt of [.95,1.5,2.05]) after(bt,()=>{ st.beat=RT; sfx('bell',1.3,.3); let i=0; for(const o of held){ if(o.dead) continue; o.stun=Math.max(o.stun,LIFE-bt+.1); if(!o.d.heavy&&!o.d.boss){ o.vz=Math.max(o.vz,280); o.kx+=(x-o.x)*.6; o.ky+=(y-o.y)*.6; } const h=K.marked(o,'seal'); if(h) h.kick=RT; if(i++<6) K.sparks(o.x,o.y,(o.h||170)+60,{pal:GD,n:3,sp:[100,360],up:200,life:[.15,.3]}); } });
-    V.zones.push({x,y,r:R,life:LIFE,tick:evo?.3:9,fx:null,fn:e=>{ dmg(e,d*.4,{kb:0,stun:.4}); },onEnd:()=>{ let i=0;
-      for(const o of held){ if(o.dead) continue; const h=K.marked(o,'seal'); if(h){ if(i<6) h.pop({quiet:1,pw:.8}); else h.end(); } if(i<4) K.ehit(o,{pal:GD,pw:.9,ring:0,dir:Math.atan2((o.y-y)/FSY,o.x-x+1)}); strike(o,d,{push:260,up:1000,big:true,sx:x,sy:y},.22); i++; }
+    for(const bt of [.95,1.5,2.05]) after(bt,()=>{ st.beat=RT; sfx('bell',1.3,.3); let i=0; for(const o of held){ if(o.dead||!X.canTarget(o)) continue; o.stun=Math.max(o.stun,LIFE-bt+.1); if(!o.d.heavy&&!o.d.boss){ o.vz=Math.max(o.vz,280); o.kx+=(x-o.x)*.6; o.ky+=(y-o.y)*.6; } const h=K.marked(o,'seal'); if(h) h.kick=RT; if(i++<6) K.sparks(o.x,o.y,(o.h||170)+60,{pal:GD,n:3,sp:[100,360],up:200,life:[.15,.3]}); } });
+    RPG.sv.addZone({x,y,r:R,life:LIFE,tick:evo?.3:9,fx:null,fn:e=>{ dmg(e,d*.4,{kb:0,stun:.4}); },onEnd:()=>{ let i=0;
+      for(const o of held){ if(o.dead||!X.canTarget(o)) continue; const h=K.marked(o,'seal'); if(h){ if(i<6) h.pop({quiet:1,pw:.8}); else h.end(); } if(i<4) K.ehit(o,{pal:GD,pw:.9,ring:0,dir:Math.atan2((o.y-y)/FSY,o.x-x+1)}); strike(o,d,{push:260,up:1000,big:true,sx:x,sy:y},.22); i++; }
       sfx('shatter',.6); trauma=Math.min(1,trauma+.2); GFX.light(x,y,R*1.9,GD.l,.7,.3,{z:160}); rays(x,y,40,{n:8,r:R*1.5,dur:.22,pal:GD});
       if(F.on) GFX.add(.3,k=>{ const rr=mix(R*.4,R*1.5,eo3(k)); F.ring(b.shL,x,y,rr*.9,rr,{layer:'g',...CG,a:(1-k)*(1-k),gain:2.6}); });
       for(let j=0;j<6;j++){ const [cx,cy]=post(j); K.sparks(cx,cy,BH*.5,{pal:GD,n:6,sp:[100,500],up:1100,g:600,life:[.25,.5]}); } }}); }},
@@ -365,7 +365,7 @@ const SKILL={
         F.quad(b.glowG,hx-ux*90,hy-uy*90,280,200,0,{...C,a:.5*(1-f),gain:1.1});
         F.bill(b.glowO,hx,hy,hz,74*g*(1-hf),74*g*(1-hf),0,{...CW,a:1-hf,gain:3.4});
         if(!dead&&t-st.pt>.015){ st.pt=t; GFX.pt({x:hx-ux*rand(40,420)+rand(-40,40),y:hy-uy*rand(40,420),z:hz+rand(-50,70),vx:ux*SPD*.25,vy:uy*SPD*.25,vz:rand(-40,60),g:0,drag:3,life:rand(.18,.34),s:rand(4,7),m:3,len:.08,c:GFX.rgb(PJ.s),c2:PJ.b,c3:PJ.h,L:3}); } });
-      V.pj.push(p); }); }},
+      RPG.sv.fireProjectile(p); }); }},
   // JADE PALM (a hand of stone): the shadow of an open hand falls on the crowd; a great hand of jade stone comes into being flat over them,
   // fingers away from him, and is driven down palm first. What is under it is pressed flat and held, then thrown as the hand breaks up.
   // What it leaves is its print burnt into the floor. Evolved: it strikes twice.
