@@ -227,6 +227,8 @@ function fitContacts(model,state,id) {
 }
 
 export function openStudio(base,files,readOutfit=id=>id) {
+  // Render detail comes from the engine's quality table (engine/quality.js).
+  const sharp=globalThis.ENG?.q?.view||{heroScale:1,heroWidth:544};
   const gpu=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});
   gpu.setClearColor(0,0);gpu.outputColorSpace=T.SRGBColorSpace;
   gpu.toneMapping=T.ACESFilmicToneMapping;gpu.toneMappingExposure=1.06;
@@ -262,7 +264,10 @@ export function openStudio(base,files,readOutfit=id=>id) {
       if(slot===menu) configurePresentation(slot,model);
       if (!live||task!==slot.ticket) {disposeModel(model);return;}
       const wardrobeBase=typeof base==='function'?base(id,'wardrobe'):base;
-      model.wardrobe=attachWardrobe(model,id,wardrobeBase,slot===battle?'combat':'selection',loader,readOutfit,()=>{slot.key=null;});
+      model.wardrobe=attachWardrobe(model,id,wardrobeBase,slot===battle?'combat':'selection',loader,readOutfit,()=>{slot.key=null;model.root.userData.surfaceChanged=true;});
+      // Link the model's shaders before its first frame so that frame does not freeze the game.
+      try{await gpu.compileAsync(model.root,slot.camera,slot.scene);}catch{}
+      if (!live||task!==slot.ticket) {disposeModel(model);return;}
       slot.model=model;slot.scene.add(model.root);slot.abort=null;
     })().catch(err=>{
       if (task!==slot.ticket||abort.signal.aborted) return;
@@ -276,8 +281,9 @@ export function openStudio(base,files,readOutfit=id=>id) {
     // A moving blade changes the crop almost every frame. Keep its render
     // resolution exact and grow the backing stores only when the crop outgrows them.
     const image=slot.image;
-    const capacityW=slot===battle?Math.max(image.width,Math.min(544,Math.ceil(w/64)*64)):w;
-    const capacityH=slot===battle?Math.max(image.height,Math.ceil(h/64)*64):h;
+    // The battle surface is allocated once at its largest size: growing it mid-swing reallocates GPU buffers and drops frames.
+    const capacityW=slot===battle?sharp.heroWidth:w;
+    const capacityH=slot===battle?Math.ceil(sharp.heroWidth*1.25):h;
     if(image.width!==capacityW||image.height!==capacityH){
       if(image.width!==capacityW)image.width=capacityW;
       if(image.height!==capacityH)image.height=capacityH;
@@ -355,8 +361,32 @@ export function openStudio(base,files,readOutfit=id=>id) {
     const width=2*halfW,height=hi-lo,center=(hi+lo)/2;
     const matrix=g.getTransform();
     const px=Math.max(.5,Math.hypot(matrix.a,matrix.b));
-    const w=Math.max(160,Math.min(544,Math.round(width*scale*px/16)*16));
-    const h=Math.min(640,Math.max(96,Math.round(w*height/width)));
+    // Draw more pixels than the screen shows and shrink them: edges, the face and the blade stay crisp at game size.
+    const w=Math.max(160,Math.min(sharp.heroWidth,Math.round(width*scale*px*sharp.heroScale/16)*16));
+    const h=Math.min(sharp.heroWidth*1.25,Math.max(96,Math.round(w*height/width)));
+    // On a 3D map the world's renderer draws him: its lights, its depth, no second renderer and no extra copy.
+    const host=globalThis.PF?.worldView?.stage?.();
+    if (host) {
+      const stamp=[clip,time,state.yaw,blend,state.hideW,x,y,host.frame()].join('/'),fresh=stamp!==battle.hostKey;
+      if (fresh) {
+        if (m.root.parent!==host.group) host.group.add(m.root);
+        host.rest();
+        if (!sample(m,clip,time,blend,movement||idle)) return false;
+        for (const obj of m.gear) obj.visible=!(id==='axe'&&state.hideW);
+        m.root.rotation.y=Math.PI*.5-state.yaw;
+        fitContacts(m,state,id);
+      }
+      // (x,y) is his spot on the ground; a jump is part of the pose
+      if (!host.draw(g,{x,gy:y,drawX:x,drawY:y,scale,halfW,lo,hi,light},fresh)) return false;
+      battle.hostKey=stamp;battle.key=null;battle.hosted=true;
+      battle.world={x,y,scale,depth};battle.paints++;if(fresh)battle.frames++;
+      return true;
+    }
+    if (battle.hosted||m.root.parent!==battle.scene) {
+      // back in the engine's own studio (no 3D map on screen)
+      battle.scene.add(m.root);
+      battle.hosted=false;battle.key=battle.hostKey=null;
+    }
     const key=[clip,time,state.yaw,blend,state.hideW,w,h,width,center].join('/');
     if (key!==battle.key) {
       if (!sample(m,clip,time,blend,movement||idle)) return false;
@@ -379,7 +409,9 @@ export function openStudio(base,files,readOutfit=id=>id) {
       if (!raster(battle,w,h)) return false;
       battle.key=key;
     }
+    const smooth=g.imageSmoothingQuality;g.imageSmoothingQuality='high';
     g.drawImage(battle.image,0,0,w,h,x-width*.5*scale,y-(height*.5+center)*scale,width*scale,height*scale);
+    g.imageSmoothingQuality=smooth;
     battle.world={x,y,scale,depth};battle.paints++;return true;
   }
   const detail=s=>({id:s.id,loaded:!!s.model,error:s.error,frames:s.frames,paints:s.paints,

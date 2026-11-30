@@ -270,8 +270,11 @@ if(typeof window!=='undefined'&&window.RPG){
   function floor(){ const d=R.cur, c=d.accent||'#7FF3FF', {hw,hh}=X.view(), F=FADE;
     const native=R.nativeMap;
     if(native){
-      native.terrainVisible=!!PF.worldView?.draw(ctx,native,{hw,hh,referenceHeight:native.terrain.height(pl.x,pl.gy)});
-      if(native.terrainVisible)return;
+      // a place with a 3D map never shows the old painted floor: until the map is in, the loading curtain covers an empty frame
+      if(PF.worldView){
+        PF.worldView.draw(ctx,native,{hw,hh,referenceHeight:native.terrain.height(pl.x,pl.gy)});
+        native.terrainVisible=true;return;
+      }
     }
     const X0=cam.x-hw-400, X1=cam.x+hw+400, Y0=cam.y-hh-400, Y1=cam.y+hh+400;
     if(!(d.floorArt&&artFloor(d,X0,Y0,X1,Y1))&&floorIm&&floorIm.naturalWidth){ if(!floorPat){ floorPat=ctx.createPattern(floorIm,'repeat'); floorPat.setTransform(new DOMMatrix().scale(1,FSY)); } ctx.fillStyle=floorPat; ctx.fillRect(0,0,d.w,d.h); }
@@ -296,7 +299,7 @@ if(typeof window!=='undefined'&&window.RPG){
     if(!im) return;
     const rx=w*.34;
     if(p.art&&h>=800){ ctx.fillStyle='rgba(0,0,0,.38)'; ctx.beginPath(); ctx.ellipse(p.x,p.y-h*.1,w*.46,h*.12,0,0,TAU); ctx.fill(); }
-    else { ctx.fillStyle='rgba(0,0,0,.42)'; ctx.beginPath(); ctx.ellipse(p.x,p.y,rx*1.18,rx*FSY*.62*1.25,0,0,TAU); ctx.fill(); }
+    else if(!p.bakedShadow){ ctx.fillStyle='rgba(0,0,0,.42)'; ctx.beginPath(); ctx.ellipse(p.x,p.y,rx*1.18,rx*FSY*.62*1.25,0,0,TAU); ctx.fill(); }
     ctx.globalAlpha=p.sy>pl.gy&&p.y-h*.92<pl.gy-40&&Math.abs(pl.x-p.x)<w*.42?.42:1;
     if(p.flip){ ctx.save(); ctx.translate(p.x,0); ctx.scale(-1,1); ctx.drawImage(im,-w/2,p.y-h,w,h); ctx.restore(); }
     else ctx.drawImage(im,p.x-w/2,p.y-h,w,h);

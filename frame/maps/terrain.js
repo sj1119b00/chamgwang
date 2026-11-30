@@ -15,9 +15,25 @@ function noise(x,y,seed){
   }
   return mix(mix(random(i,j),random(i+1,j),u),mix(random(i,j+1),random(i+1,j+1),u),v);
 }
+// Surveyed elevation (relief.grid): little-endian Int16 heights in base64, rows of `cols` samples
+// every `step` physical units from (x0,z0) relative to the entry O.
+function decodeGrid(text){
+  const bin=atob(text),bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  return new Int16Array(bytes.buffer);
+}
+function gridSampler(g){
+  const data=decodeGrid(g.data),at=(c,r)=>data[Math.max(0,Math.min(g.rows-1,r))*g.cols+Math.max(0,Math.min(g.cols-1,c))];
+  return (x,z)=>{
+    const u=Math.max(0,Math.min(g.cols-1,(x-g.x0)/g.step)),v=Math.max(0,Math.min(g.rows-1,(z-g.z0)/g.step));
+    const c=Math.floor(u),r=Math.floor(v),fu=u-c,fv=v-r;
+    return mix(mix(at(c,r),at(c+1,r),fu),mix(at(c,r+1),at(c+1,r+1),fu),fv);
+  };
+}
 function build(regional){
   const spec=regional.design?.relief;
   if(!spec)return null;
+  const surveyed=spec.grid&&gridSampler(spec.grid);
   const O=regional.sites.O,seed=spec.seed,cache=new Map();
   // Cross sections of a slumped street or embankment in the regional survey.
   // Depth is vertical. The two lips and the shoulder use plan coordinates.
@@ -120,6 +136,14 @@ function build(regional){
     const foundation=spec.foundation;
     let height=foundation?foundation.level+y*foundation.grade:
       18-y*.060+95*(broad-.5)+26*(grain-.5)+15*Math.sin(x/380+z/930);
+    if(surveyed){
+      // Built-up ground is graded back to the authored foundation plane.
+      const plane=height;height=surveyed(x,z);
+      for(const [cx,cy,rx,ry] of spec.grid.flat||[]){
+        const d=Math.max(Math.abs((x-cx)/rx),Math.abs((y-cy)/ry));
+        height=mix(height,plane,1-smooth(.85,1.4,d));
+      }
+    }
     let rock=0;
     for(const [cx,cy,rx,ry,relief] of spec.mesas){
       const dx=(x-cx)/rx,dy=(y-cy)/ry;

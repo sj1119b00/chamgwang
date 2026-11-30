@@ -95,6 +95,30 @@ function retainDeath(actor,seconds){
   if(actor!==lastDrawn)return null;
   dying={actor,until:RT+seconds};selected=actor;return actor;
 }
-window.GameEnemySkin={image,clear,retainDeath};
+// The first live draw links the stage's shaders, which used to freeze the fight for over a second when the first
+// enemy came close. A district asks for it on entry instead, and the loading curtain covers it.
+let warming=null;
+const warmActor={};
+function warm(group,key){
+  if(!available())return;
+  start();
+  if(!failed)warming={group,key,until:performance.now()+15000};
+}
+window.ENG?.load?.gate(()=>{
+  if(!warming)return null;
+  const {group,key,until}=warming,wait='적을 불러오는 중';
+  if(failed||performance.now()>until||!available()){warming=null;return null;}
+  if(!stage)return wait;
+  const model=acquire(group,key);
+  if(!model){
+    if(models.get(group+'/'+key)?.retryAt){warming=null;return null;}
+    return wait;
+  }
+  warming=null;
+  try{stage.draw(model,warmActor,group,key,'idle',0,2.5,.94,RT);}catch{}
+  lastPaint=lastDrawn=null;
+  return null;
+});
+window.GameEnemySkin={image,clear,retainDeath,warm};
 addEventListener('pagehide',event=>{clear();if(!event.persisted&&stage)stage.close();});
 })();

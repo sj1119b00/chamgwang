@@ -12,20 +12,25 @@ const NOPF=()=>{};
 // stepped clock: effects animate "on twos" (12 drawings a second) unless they ask for smooth time
 X.tq=(fps=12,seed=0)=>Math.floor(RT*fps)*.618+seed;
 
-const VSRC=`attribute vec2 p;attribute vec2 uv;attribute vec4 col;attribute vec4 par;varying vec2 v;varying vec4 vc;varying vec4 vp;
-void main(){v=uv;vc=col;vp=par;gl_Position=vec4(p,0.,1.);}`;
+// dep: the corner's place on the 2D world (x, y) and its depth along the 3D world's line of sight (see prj)
+const VSRC=`attribute vec2 p;attribute vec2 uv;attribute vec4 col;attribute vec4 par;attribute vec3 dep;varying vec2 v;varying vec4 vc;varying vec4 vp;varying vec3 vd;
+void main(){v=uv;vc=col;vp=par;vd=dep;gl_Position=vec4(p,0.,1.);}`;
 const FSRC=`#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec2 v;varying vec4 vc;varying vec4 vp;uniform sampler2D tex,nz;uniform float mode;uniform vec3 c2;uniform vec3 c3;
+varying vec2 v;varying vec4 vc;varying vec4 vp;varying vec3 vd;uniform sampler2D tex,nz,depT;uniform float mode;uniform vec3 c2;uniform vec3 c3;
+uniform vec4 depV;uniform vec4 depK;uniform vec2 depS;
 float N(vec2 q){return texture2D(nz,q).r;}
 float M(vec2 q){return texture2D(nz,q).g;}
 float C(vec2 q){return texture2D(nz,q).b;}
 // three flat tones from one field: m<=0 nothing, a thin rim, the body colour, a hot core above k
 vec4 cel(float m,float k,float rim){float a=smoothstep(0.,.07,m);vec3 c=mix(c2,vc.rgb,smoothstep(rim*.3,rim+.24,m));c=mix(c,c3,smoothstep(k-.26,k+.12,m));c*=.85+.35*clamp(m,0.,1.);return vec4(c*a,a)*vc.a;}
 void main(){vec4 o=vec4(0.);
+ // behind a building of the 3D world: not drawn. depK = on, depth of the view centre, 1/range, slack; depV = the view's corner and 1/size
+ if(depK.x>.5){vec2 q=(vd.xy-depV.xy)*depV.zw;if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){vec3 e=texture2D(depT,vec2(q.x,1.-q.y)*depS).rgb;
+  if((depK.y+vd.z)*depK.z>e.r+e.g/256.+e.b/65536.+depK.w)discard;}}
  if(mode<.5){ // 0 textured sprite: uv warp by noise, dissolve, hot dissolve edge
   vec2 w=(vec2(N(v*vp.z+vp.y),M(v*vp.z-vp.y))-.5)*vp.w;vec2 q=v+w;vec4 t=texture2D(tex,q);
   if(c2.g>0.){for(int i=1;i<=9;i++){float f=float(i)/9.;t=max(t,texture2D(tex,q+vec2(c2.g*f,0.))*(1.-f)*(1.-f)*.9);}}
@@ -95,15 +100,17 @@ void main(){vec4 o=vec4(0.);
  }
  gl_FragColor=o;}`;
 
-let P=null, vb=null, ib=null, fsb=null, U={}, data=null, nzT=null, white=null;
+let P=null, vb=null, ib=null, fsb=null, U={}, data=null, nzT=null, white=null, depTex=null;
 const B={n:0,mode:-1,tex:null,blend:-1,rt:null,c2:null,c3:null};
 
 function init(){ if(typeof gl==='undefined'||!gl||!GLX) return;
   try{ const mk=(t,src)=>{ const o=gl.createShader(t); gl.shaderSource(o,src); gl.compileShader(o); if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
     P=gl.createProgram(); gl.attachShader(P,mk(gl.VERTEX_SHADER,VSRC)); gl.attachShader(P,mk(gl.FRAGMENT_SHADER,FSRC));
-    ['p','uv','col','par'].forEach((n,i)=>gl.bindAttribLocation(P,i,n)); gl.linkProgram(P); if(!gl.getProgramParameter(P,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P));
-    for(const n of ['tex','nz','mode','c2','c3']) U[n]=gl.getUniformLocation(P,n);
-    data=new Float32Array(MAXQ*4*12); vb=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,vb); gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW);
+    ['p','uv','col','par','dep'].forEach((n,i)=>gl.bindAttribLocation(P,i,n)); gl.linkProgram(P); if(!gl.getProgramParameter(P,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P));
+    for(const n of ['tex','nz','mode','c2','c3','depT','depV','depK','depS']) U[n]=gl.getUniformLocation(P,n);
+    depTex=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,depTex); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    data=new Float32Array(MAXQ*4*15); vb=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,vb); gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW);
     const idx=new Uint16Array(MAXQ*6); for(let i=0;i<MAXQ;i++) idx.set([i*4,i*4+1,i*4+2,i*4+2,i*4+1,i*4+3],i*6);
     ib=gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
     fsb=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,fsb); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
@@ -132,7 +139,10 @@ let FRAME=0;
 // ---------------------------------------------------------------- projection: world (x, floor y, height z) -> clip space
 let cxk=0, cyk=0, czk=1, crc=1, crs=0;
 function camSet(){ czk=S*cam.z; cxk=-cam.x+cam.sx; cyk=-cam.y+cam.sy; crc=Math.cos(cam.rot); crs=Math.sin(cam.rot); }
-function prj(x,y,z,o){ const px=(x+cxk)*czk, py=(y-(z||0)+cyk)*czk; o[0]=(px*crc-py*crs)/(W/2); o[1]=-(px*crs+py*crc)/(H/2); }
+// o[2..4]: the point on the 2D world and its depth for the 3D world's camera (ground further up the screen is further
+// away, height brings a point nearer), in world units from the view centre's ground
+const DKY=Math.sqrt(1-FSY*FSY)/FSY, DKZ=FSY/Math.sqrt(1-FSY*FSY), deep=(y,z)=>-y*DKY-(z||0)*DKZ;
+function prj(x,y,z,o){ const px=(x+cxk)*czk, py=(y-(z||0)+cyk)*czk; o[0]=(px*crc-py*crs)/(W/2); o[1]=-(px*crs+py*crc)/(H/2); o[2]=x; o[3]=y-(z||0); o[4]=deep(y,z); }
 X.w2s=(x,y,z=0)=>{ camSet(); const o=[0,0]; prj(x,y,z,o); return [(o[0]*.5+.5)*W,(.5-o[1]*.5)*H]; };
 const rgbC={}; function rgb(h){ return rgbC[h]||(rgbC[h]=[parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseInt(h.slice(5,7),16)/255]); }
 X.rgb=rgb;
@@ -140,8 +150,9 @@ X.rgb=rgb;
 // ---------------------------------------------------------------- submission
 // every draw is one quad: 4 corners (clip), uv corners, colour, 4 parameters, and its state (mode, texture, blend, target, c2, c3)
 // state: {m:mode, t:texture source, b:'add'|'alpha', rt:'vfx'|'dist', c2, c3}
-const tmp=[[0,0],[0,0],[0,0],[0,0]];
-function push(st,P4,uv,c,a,p0,p1,p2,p3){ if(!X.on) return; X.q.push({st,P:[P4[0][0],P4[0][1],P4[1][0],P4[1][1],P4[2][0],P4[2][1],P4[3][0],P4[3][1]],uv,c,a,p:[p0,p1,p2,p3],L:st.L||0}); }
+const tmp=[[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0]];
+function push(st,P4,uv,c,a,p0,p1,p2,p3){ if(!X.on) return; X.q.push({st,P:[P4[0][0],P4[0][1],P4[1][0],P4[1][1],P4[2][0],P4[2][1],P4[3][0],P4[3][1]],
+  E:[P4[0][2],P4[0][3],P4[0][4],P4[1][2],P4[1][3],P4[1][4],P4[2][2],P4[2][3],P4[2][4],P4[3][2],P4[3][3],P4[3][4]],uv,c,a,p:[p0,p1,p2,p3],L:st.L||0}); }
 const UV01=[0,1,1,1,0,0,1,0], UVC=[-1,1,1,1,-1,-1,1,-1];
 // a quad lying on the floor: centre, radius (rx, ry default rx), rotation in the floor plane; uv -1..1
 X.floor=(st,x,y,rx,ry,rot,c,a,p0=0,p1=0,p2=0,p3=0,z=0)=>{ if(!X.on) return; camSet(); const co=Math.cos(rot||0), si=Math.sin(rot||0); ry=ry??rx;
@@ -149,11 +160,12 @@ X.floor=(st,x,y,rx,ry,rot,c,a,p0=0,p1=0,p2=0,p3=0,z=0)=>{ if(!X.on) return; camS
   push(st,tmp,st.uv01?[0,1,1,1,0,0,1,0]:[-1,-1,1,-1,-1,1,1,1],c,a,p0,p1,p2,p3); };
 // an upright billboard facing the camera: centre (x, floor y, height z), half sizes, screen rotation
 X.bill=(st,x,y,z,hw,hh,rot,c,a,p0=0,p1=0,p2=0,p3=0)=>{ if(!X.on) return; camSet(); const co=Math.cos(rot||0), si=Math.sin(rot||0);
-  const K=[[-1,-1],[1,-1],[-1,1],[1,1]]; for(let i=0;i<4;i++){ const lx=K[i][0]*hw, ly=K[i][1]*hh; prj(x+lx*co-ly*si,y+lx*si+ly*co,z,tmp[i]); }
+  const K=[[-1,-1],[1,-1],[-1,1],[1,1]]; for(let i=0;i<4;i++){ const lx=K[i][0]*hw, ly=K[i][1]*hh, down=lx*si+ly*co; prj(x+lx*co-ly*si,y+down,z,tmp[i]); tmp[i][4]=deep(y,z-down); }
   push(st,tmp,st.uv01?[0,1,1,1,0,0,1,0]:[-1,-1,1,-1,-1,1,1,1],c,a,p0,p1,p2,p3); };
 // a streak between two world points (each with a height), half-width w in world units; uv: x 0..1 along, y -1..1 across
 X.line=(st,x1,y1,z1,x2,y2,z2,w,c,a,p0=0,p1=0,p2=0,p3=0,u0=0,u1=1)=>{ if(!X.on) return; camSet(); const ax=x1, ay=y1-z1, bx=x2, by=y2-z2, dx=bx-ax, dy=by-ay, l=Math.hypot(dx,dy)||1, nx=-dy/l*w, ny=dx/l*w;
   prj(ax+nx,ay+ny,0,tmp[0]); prj(bx+nx,by+ny,0,tmp[1]); prj(ax-nx,ay-ny,0,tmp[2]); prj(bx-nx,by-ny,0,tmp[3]);
+  tmp[0][4]=tmp[2][4]=deep(y1,z1); tmp[1][4]=tmp[3][4]=deep(y2,z2);
   push(st,tmp,st.uv01?[u0,1,u1,1,u0,0,u1,0]:[0,-1,1,-1,0,1,1,1],c,a,p0,p1,p2,p3); };
 // a wall standing on a floor line, extruded to height h; uv: x 0..1 along the base, y 0 floor .. 1 top
 X.wall=(st,x1,y1,x2,y2,h,c,a,p0=0,p1=0,p2=0,p3=0,z0=0)=>{ if(!X.on) return; camSet();
@@ -162,6 +174,7 @@ X.wall=(st,x1,y1,x2,y2,h,c,a,p0=0,p1=0,p2=0,p3=0,z0=0)=>{ if(!X.on) return; camS
 // a quad over the whole screen (uv -1..1 about a screen point given in world coordinates, or the centre)
 X.screen=(st,wx,wy,c,a,p0=0,p1=0,p2=0,p3=0)=>{ if(!X.on) return; let cx=0, cy=0; if(wx!=null){ camSet(); prj(wx,wy,0,tmp[0]); cx=tmp[0][0]; cy=tmp[0][1]; } const asp=W/H, R=2.4;
   tmp[0][0]=cx-R; tmp[0][1]=cy+R*asp; tmp[1][0]=cx+R; tmp[1][1]=cy+R*asp; tmp[2][0]=cx-R; tmp[2][1]=cy-R*asp; tmp[3][0]=cx+R; tmp[3][1]=cy-R*asp;
+  for(let i=0;i<4;i++) tmp[i][4]=-1e7;
   push(st,tmp,[-1,-1,1,-1,-1,1,1,1],c,a,p0,p1,p2,p3); };
 // a painted character frame standing at (x, base) facing f, as a texture: afterimages, smears, silhouettes
 X.pose=(st,cls,fr,x,base,f,c,a,o={})=>{ if(!X.on) return; const s=spr(cls+'_'+fr); if(!s) return; const h=(s.wh||330)*(o.sc||1), w=h*s.w/s.h*(o.sx||1), ax=s.ax??.5, z=o.z||0; camSet();
@@ -208,7 +221,7 @@ X.step=rdt=>{ if(!X.on) return; const dt=hitstop>0?0:rdt; stepPts(dt); const k=1
 
 // ---------------------------------------------------------------- frame: build, sort by layer, batch, draw
 const LPA=new Float32Array(16), LCA=new Float32Array(12);
-function flush(){ if(!B.n) return; gl.bufferSubData(gl.ARRAY_BUFFER,0,data.subarray(0,B.n*48)); gl.drawElements(gl.TRIANGLES,B.n*6,gl.UNSIGNED_SHORT,0); B.n=0; }
+function flush(){ if(!B.n) return; gl.bufferSubData(gl.ARRAY_BUFFER,0,data.subarray(0,B.n*60)); gl.drawElements(gl.TRIANGLES,B.n*6,gl.UNSIGNED_SHORT,0); B.n=0; }
 function setState(st,G){ const t=st.t?texOf(st.t,st.live):white; if(st.t&&!t) return false;
   if(B.mode===st.m&&B.tex===t&&B.blend===st.b&&B.rt===st.rt&&B.c2===st.c2&&B.c3===st.c3) return true; flush();
   if(B.rt!==st.rt){ const rt=st.rt==='dist'?G.gDist:G.gVfx; gl.bindFramebuffer(gl.FRAMEBUFFER,rt.f); gl.viewport(0,0,rt.w,rt.h); B.rt=st.rt; }
@@ -233,15 +246,23 @@ X.render=G=>{ if(!X.on) return false; X.build(); FRAME++; if(!G.gVfx||G.gVfx.w!=
   X.wasClear=!act; if(!act) return false;
   X.q.sort((a,b)=>a.L-b.L);   // stable: layer first, then submission order
   gl.useProgram(P); gl.enable(gl.BLEND); gl.bindBuffer(gl.ARRAY_BUFFER,vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
-  for(let i=0;i<4;i++) gl.enableVertexAttribArray(i);
-  gl.vertexAttribPointer(0,2,gl.FLOAT,false,48,0); gl.vertexAttribPointer(1,2,gl.FLOAT,false,48,8); gl.vertexAttribPointer(2,4,gl.FLOAT,false,48,16); gl.vertexAttribPointer(3,4,gl.FLOAT,false,48,32);
+  for(let i=0;i<5;i++) gl.enableVertexAttribArray(i);
+  gl.vertexAttribPointer(0,2,gl.FLOAT,false,60,0); gl.vertexAttribPointer(1,2,gl.FLOAT,false,60,8); gl.vertexAttribPointer(2,4,gl.FLOAT,false,60,16); gl.vertexAttribPointer(3,4,gl.FLOAT,false,60,32); gl.vertexAttribPointer(4,3,gl.FLOAT,false,60,48);
   gl.uniform1i(U.tex,0); gl.uniform1i(U.nz,1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,nzT);
+  // The 3D world's depth for this frame (frame/world/view.mjs depthPicture), handed over as a picture on its canvas:
+  // canvas to texture stays on the graphics card. Without a 3D map the test is off and everything draws as before.
+  { const d=window.PF&&PF.worldView&&PF.worldView.stage&&PF.worldView.stage(), pic=d&&d.depthPicture&&window.ENG?.q?.view?.gpuDepth!==false?d.depthPicture():null;
+    gl.uniform1i(U.depT,2);
+    if(pic){ gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,depTex); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,pic.canvas);
+      gl.uniform4f(U.depV,pic.left,pic.top,pic.invWidth,pic.invHeight); gl.uniform4f(U.depK,1,pic.base,1/pic.range,pic.slack/pic.range); gl.uniform2f(U.depS,pic.scaleX,pic.scaleY); }
+    else gl.uniform4f(U.depK,0,0,0,0); }
   B.n=0; B.mode=-1; B.tex=null; B.blend=-1; B.rt='vfx'; B.c2=null; B.c3=null;
-  for(const q of X.q){ if(!setState(q.st,G)) continue; if(B.n>=MAXQ) flush(); let o=B.n*48; const c=q.c, a=q.a, p=q.p;
-    for(let i=0;i<4;i++){ data[o++]=q.P[i*2]; data[o++]=q.P[i*2+1]; data[o++]=q.uv[i*2]; data[o++]=q.uv[i*2+1]; data[o++]=c[0]; data[o++]=c[1]; data[o++]=c[2]; data[o++]=a; data[o++]=p[0]; data[o++]=p[1]; data[o++]=p[2]; data[o++]=p[3]; }
+  for(const q of X.q){ if(!setState(q.st,G)) continue; if(B.n>=MAXQ) flush(); let o=B.n*60; const c=q.c, a=q.a, p=q.p;
+    for(let i=0;i<4;i++){ data[o++]=q.P[i*2]; data[o++]=q.P[i*2+1]; data[o++]=q.uv[i*2]; data[o++]=q.uv[i*2+1]; data[o++]=c[0]; data[o++]=c[1]; data[o++]=c[2]; data[o++]=a; data[o++]=p[0]; data[o++]=p[1]; data[o++]=p[2]; data[o++]=p[3];
+      data[o++]=q.E[i*3]; data[o++]=q.E[i*3+1]; data[o++]=q.E[i*3+2]; }
     B.n++; }
   flush(); X.q.length=0;
-  gl.disable(gl.BLEND); for(let i=1;i<4;i++) gl.disableVertexAttribArray(i);
+  gl.disable(gl.BLEND); for(let i=1;i<5;i++) gl.disableVertexAttribArray(i);
   gl.bindBuffer(gl.ARRAY_BUFFER,fsb); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0); gl.activeTexture(gl.TEXTURE0);
   return true; };
 // uniforms for the final pass: ambient and the four strongest lights, in screen uv

@@ -4,7 +4,7 @@ const PF=window.PF, M=PF.map;
 const RANGE=1800, PIXELS=280, R=PIXELS/2;
 const mini=document.createElement('button');
 mini.type='button'; mini.id='pfminimap'; mini.hidden=true; mini.setAttribute('aria-label','구역 지도 열기');
-mini.innerHTML='<span data-mini="title"><span></span><span id="pf-subarea" role="status"></span></span><span class="pf-mini-disc"><canvas></canvas><i data-mini="player"></i><i data-mini="target" hidden></i><i data-mini="side" hidden></i></span>';
+mini.innerHTML='<span data-mini="title"><span></span><span id="pf-subarea" role="status"></span></span><span class="pf-mini-disc"><canvas></canvas><i data-mini="me"></i><i data-mini="player"></i><i data-mini="target" hidden></i><i data-mini="side" hidden></i></span>';
 document.getElementById('pfui').appendChild(mini);
 mini.addEventListener('pointerdown',e=>e.stopPropagation());
 mini.onclick=e=>{ e.stopPropagation(); M.open('zone'); };

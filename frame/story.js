@@ -132,7 +132,7 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
   let barkWidth=0, barkHeight=0, barkInCombat=false;
   function place(){ barkWidth=innerWidth; barkHeight=innerHeight;
     const sk=document.querySelector('#shud .sk'), r=vis(sk)?sk.getBoundingClientRect():null;
-    const actions=[...document.querySelectorAll('#shud .dsh,#shud .ul button')].filter(vis).map(e=>e.getBoundingClientRect());
+    const actions=[...document.querySelectorAll('#shud .dsh,#shud .ul button,#pfact.on')].filter(vis).map(e=>e.getBoundingClientRect());
     barkInCombat=portraitField();
     let top=r?.height?r.top:innerHeight;
     if(barkInCombat) for(const q of actions) top=Math.min(top,q.top);
@@ -177,6 +177,14 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
   // 그 대사 묶음으로 말하는 중인가(아직 남은 줄이 있다)
   S.talking=L=>!!ts&&ts.L===L;
   S.inConversation=()=>!!ts;
+  // 대화 중 떠 있는 줄을 내리고 다음 줄로(마지막 줄이면 대화를 마친다). 넘겼으면 true
+  S.advance=function(){ if(!ts||!bOn||!ts.L.includes(bOn)||blocked()) return false; bHide(); pump(); return true; };
+  // 대화 중에는 화면 아무 곳이나 누르면 다음 줄로 넘어간다(그 누르기는 이동·공격으로 쓰지 않는다). 버튼·창·지도 같은 화면 조작은 그대로 받는다
+  const CONTROL='button,a,input,select,textarea,dialog,[role=dialog],#rmenu,#pfminimap,#pfwarp,#pfscene,.pf-ico';
+  addEventListener('pointerdown',e=>{
+    if(!ts||e.button>0||e.target?.closest?.(CONTROL)) return;
+    if(S.advance()){ e.preventDefault(); e.stopPropagation(); }
+  },true);
   Object.defineProperty(S,'cur',{get:()=>sc&&sc.id});
 
   // 장소가 바뀌면(마을로, 다음 구역으로) 남은 대사와 하던 대화를 버리고(끝난 것으로 치지 않는다), 떠 있는 장면은 건너뛴 것으로 닫는다

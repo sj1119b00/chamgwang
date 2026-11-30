@@ -16,8 +16,12 @@ function nextScale(cur,avgFrameSec,coarse){
 // 5초마다 한 번: 다음 배율(rs)과 효과를 줄일지(thin). h는 부르는 쪽이 들고 있는 기록 {up: 마지막으로 올리기 전 배율, until: 이때(밀리초)까지 올리지 않는다}, max는 상한(절전).
 // 올린 배율이 그 앞 배율까지 다시 내려가면(올림이 버티지 못함) 3분 동안 올리지 않는다(5초마다 1.0 ↔ 1.25로 바뀌며 resize가 캔버스를 다시 만들지 않게).
 // 가장 낮은 배율에서도 평균이 1/38초보다 길면 효과를 줄인다: index.html frame이 하던 마지막 대책. heat.js가 그쪽 측정(perfT)을 쉬게 하므로 여기서 한다
-function plan(h,cur,avgFrameSec,coarse,now,max=Infinity){
+// busy: 걷거나 싸우는 중. 배율을 바꾸면 resize가 캔버스와 GPU 버퍼를 다시 만들어 한 번 멈춘다(PC에서 50~280ms).
+// PC는 그동안 내리기도 쉴 때로 미룬다. 1/30초보다 느리면(너무 느림) 바로 내린다. 폰은 발열 때문에 바로 내린다
+const SEVERE=1/30;
+function plan(h,cur,avgFrameSec,coarse,now,max=Infinity,busy=false){
   let rs=Math.min(max,nextScale(cur,avgFrameSec,coarse));
+  if(rs<cur&&busy&&!coarse&&avgFrameSec<SEVERE&&cur<=max) rs=cur;
   if(rs>cur){ if(now<h.until) rs=cur; else h.up=cur; }
   else if(rs<cur){ if(h.up!=null&&rs<=h.up) h.until=now+HOLD; h.up=null; }
   return {rs,thin:cur<=FLOOR&&avgFrameSec>1/38};
@@ -30,7 +34,9 @@ if(typeof window==='undefined') return;
 const PF=window.PF=window.PF||{};
 const journey=new URLSearchParams(location.search).has('frame');
 const normalCap=!journey&&COARSE?1.25:Infinity;
-let fps=journey?TARGET_FPS:60, rsCap=normalCap, lastDraw=0, prevDraw=0, acc=0, n=0, cnt=0, secT=0, shown=0;
+// The 30-frame limit is a heat measure for phones. A desktop draws every other display frame up to 60.
+const journeyFps=COARSE?TARGET_FPS:60;
+let fps=journey?journeyFps:60, rsCap=normalCap, lastDraw=0, prevDraw=0, acc=0, n=0, cnt=0, secT=0, shown=0;
 function setScale(scale){
   if(RS===scale) return;
   RS=scale;
@@ -43,7 +49,7 @@ const hist={up:null,until:0};
 const heat=PF.heat={...pure,hold:false,
   set(o){
     if(o.saver!=null){
-      fps=journey||o.saver?TARGET_FPS:60;
+      fps=o.saver?TARGET_FPS:journey?journeyFps:60;
       rsCap=o.saver?.85:normalCap;
       if(RS>rsCap) setScale(rsCap);
     }
@@ -91,7 +97,7 @@ frame=function(now){
     const player=journey&&window.RPG?.mode==='surv'&&RPG.sv?.V;
     const active=player&&(!PF.place?.safe||player.steer||player.dash||player.dcd>0||PF.story?.busy());
     const limit=active?Math.min(RS,rsCap):rsCap;
-    const p=plan(hist,RS,acc/n/1000*fps/60,COARSE,now,limit); acc=n=0;
+    const p=plan(hist,RS,acc/n/1000*fps/60,COARSE,now,limit,!!active); acc=n=0;
     // 효과를 줄이는 것은 index.html frame과 같은 조건·같은 방법(FX3.auto, K3.tune)이다
     if(p.thin&&window.FX3&&!FX3.auto){ FX3.auto=1; if(window.K3&&K3.tune) K3.tune(); }
     setScale(p.rs); }

@@ -99,16 +99,18 @@ function village(no,zone,count,accent){
       props.push(p);
     }
   }
-  const entry=(k,exit,dir)=>({exit,...sites[k],dir,r:190});
-  const roads=[entry('I','in',[-1,0]),entry('F','field',[1,0])];
+  // Road ends face the real neighbour (data `exits`); maps without it keep west in, east field, south next.
+  const out={I:[-1,0],F:[1,0],N:[0,1],...v.exits};
+  const entry=(k,exit)=>({exit,...sites[k],dir:out[k],r:190});
+  const roads=[entry('I','in'),entry('F','field')];
   const stationRoad=st.find(r=>(r[2]===sites.F.x&&r[3]===sites.F.y)||(r[0]===sites.F.x&&r[1]===sites.F.y));
   const opposite=stationRoad[0]===sites.F.x&&stationRoad[1]===sites.F.y?stationRoad.slice(2,4):stationRoad.slice(0,2);
   const dx=opposite[0]-sites.F.x,dy=opposite[1]-sites.F.y,len=Math.hypot(dx,dy);
   const returnGate={exit:'return',x:sites.F.x+dx/len*530,y:sites.F.y+dy/len*530,dir:[-dy/len,dx/len],r:105};
-  if(zone+1<count) roads.push(entry('N','next',[0,1]));
+  if(zone+1<count) roads.push(entry('N','next'));
   return {id:'village',zone,no,name:v.name,w:v.size[0]*100,h:v.size[1]*100,solid:true,fence:false,
     ...(v.worldScene?{worldScene:v.worldScene,sites}:{}),
-    start:{x:sites.I.x+260,y:sites.I.y},accent,floor:'assets/menu/f_z'+no+'.webp',floorScale:.85,
+    start:{x:sites.I.x-out.I[0]*260,y:sites.I.y-out.I[1]*260},accent,floor:'assets/menu/f_z'+no+'.webp',floorScale:.85,
     props,spots:spots.concat(labels),roads,returnGate,streets:st,plazas:['C','H','S'].map(k=>[sites[k].x,sites[k].y,490,280]),
     warp:{x:sites.P.x,y:sites.P.y+155}};
 }

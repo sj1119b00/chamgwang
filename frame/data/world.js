@@ -37,13 +37,15 @@ function seamPoint(j,door,x,y){
   return {key:j.key,along:sign*(dx*a+dy*b),across:sign*(-dx*b+dy*a)};
 }
 // One survey sheet per district. Original map coordinates are in hundreds of game units.
-// The field is turned a quarter turn so its southern approach meets the village's east road.
+// The field is turned so its southern approach faces back along the village's field road
+// (a quarter turn for the default east road, none for a real northward road).
 function districtPlan(no,read){
   const v=read(no,'village'),f=read(no,'field'),b=read(no,'boss');
   const maps=globalThis.PF.regionMaps,compiled=maps.field(no,0,0);
   const arrival=maps.village(no,7-no,8).returnGate;
   const entry=compiled.roads.at(-2).slice(2,4).map(value=>value/100);
-  const gate=v.sites.F,field=([x,y])=>[gate[0]-(y-entry[1]),gate[1]+x-entry[0]];
+  const [a,c]=(v.exits?.F||[1,0]).map(value=>-value);
+  const gate=v.sites.F,field=([x,y])=>[gate[0]+c*(x-entry[0])+a*(y-entry[1]),gate[1]-a*(x-entry[0])+c*(y-entry[1])];
   const paths=(rows,sites,fn)=>rows.map(row=>row.split(' ').map(k=>fn(sites[k])));
   const villageRoads=paths(v.streets,v.sites,p=>p),fieldRoads=paths(f.paths,f.sites,field);
   fieldRoads.push([field(entry),field(f.sites.O)],[field(f.sites.G),field(b.center)]);

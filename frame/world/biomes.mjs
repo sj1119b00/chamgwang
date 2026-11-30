@@ -1,15 +1,15 @@
 import {deckMaterial} from './deck-material.mjs';
 import {avonPaving} from './avon-material.mjs';
 import {creditMarble} from './credit-marble.mjs';
-import {fallenPaving} from './avon-ruins-ground.mjs?v=2';
+import {fallenPaving} from './avon-ruins-ground.mjs?v=29';
 import {darknetPaving} from './darknet-material.mjs?v=3';
 
 export const biomes={
   albanyTerminus:{
-    grainSize:850,sky:0x51636b,skylight:0xc4d6de,bounce:0x827c73,sun:0xeed8b9,
-    exposure:1.15,sunIntensity:1.45,skyIntensity:1.39,
-    loadGround:async()=>(await import('./albany-paving.mjs')).albanyGround,
-    loadLayers:async()=>[(await import('./albany-terminus.mjs')).createAlbanyTerminus]
+    grainSize:264,sky:0x435563,skylight:0xb4cbd9,bounce:0x786e64,sun:0xc6d6df,
+    exposure:1.08,sunIntensity:1.26,skyIntensity:1.19,
+    loadGround:async()=>(await import('./albany-paving.mjs?v=3')).albanyGround,
+    loadLayers:async()=>[(await import('./albany-terminus.mjs?v=3')).createAlbanyTerminus]
   },
   distributionTunnels:{
     indoor:true,floor:'control_deck',floorTint:0x9a9890,sky:0x0a0e13,skylight:0xc9d9e2,bounce:0x5d6664,sun:0xffdab0,

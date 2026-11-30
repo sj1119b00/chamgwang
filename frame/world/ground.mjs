@@ -166,8 +166,9 @@ function geometry(T,terrain,grainSize,tx,tz,canopy) {
   return g;
 }
 
-export function createGround(T,terrain,biome,design) {
-  const surface=(biome.groundMaterial||groundMaterial)(T,biome,terrain.origin,terrain,design),root=new T.Group(),chunks=new Map();
+// survey: the real terrain painting and river (real-survey.mjs), passed to the biome's material that can show it
+export function createGround(T,terrain,biome,design,survey) {
+  const surface=(biome.groundMaterial||groundMaterial)(T,biome,terrain.origin,terrain,design,survey),root=new T.Group(),chunks=new Map();
   const canopy=biome.groundCover&&terrain.floodplain?litterfall(design?.wetland):null;
   let windowKey='';
   function follow(x,y,hw,hh) {

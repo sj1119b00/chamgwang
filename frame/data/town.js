@@ -11,10 +11,12 @@
 const B=(art,x,y,h,o)=>({art,x,y,h,...o}), L=(x,y)=>B('p_lamp',x,y,540,{light:1});
 const ST=2000;
 const TOWN={id:'town',w:14200,h:3600,floor:'assets/menu/f_z7.webp',accent:'#7FF3FF',start:{x:4000,y:1900},solid:true,
-  worldScene:{biome:'albanyTerminus',nativeSpots:['portal_map'],terraces:[[7550,1450,480,285,24],[1930,3160,430,220,18]]},
+  worldScene:{biome:'albanyTerminus',nativeSpots:['portal_map'],terraces:[[7550,1450,480,285,24],[1930,3160,430,220,18]],
+    gantry:{left:3400,right:4540,streetY:1545,deck:350},trackwork:{center:ST,loop:[3120,4440,5310,6720,261]},
+    mailRound:[[3524,1911],[3763,1892],[3860,1776],[4025,1761],[4164,1770]]},
   // 바닥: 레일·해치 없는 포장 조각을 작게 깔고, 레일은 길에만 띠로 놓는다(room.js). fence:false는 지도 테두리의 빛 울타리를 끈다.
   // 레일 간격은 floorScale×270 = 194로 포탈 받침 앞 레일과 같다
-  floorArt:'floor_plain',floorScale:.72,rail:'rail',fence:false,
+  floorArt:'floor_albany',floorScale:.72,rail:'rail',fence:false,
   rails:[[-1200,ST,14800,ST]],
   // 명암 지도(16 월드 단위가 1칸): 길은 밝게 [x0,y0,x1,y1,반폭], 광장 [x,y,rx,ry]. 길 가장자리에는 배수로 줄(room.js)
   // 기록관 골목은 건물을 가로지르지 않게 서쪽으로 내려가 건물 앞(남쪽)에서 동쪽으로 꺾는다(문은 모두 남쪽, 카메라 쪽을 본다)
@@ -39,9 +41,10 @@ const TOWN={id:'town',w:14200,h:3600,floor:'assets/menu/f_z7.webp',accent:'#7FF3
     // 남동쪽 가장자리 너머의 지붕(기록관 쪽은 비워 둔다. 화면 아래를 가리지 않게)
     B('b_sim',6500,4300,1000,{dim:.74}),
     // 가운데 광장: 전차 정류장(주민이 그 등불 옆에 선다), 매점. 서쪽에 정류장 하나 더
-    B('p_tramstop',4460,1850,470),B('p_kiosk',3460,1860,500),B('p_tramstop',1000,1850,470,{flip:1}),
+    B('p_tramstop',4460,1850,470),B('p_tea_kiosk',3460,1860,484),B('p_tramstop',1000,1850,470,{flip:1}),
+    B('p_parcel_motor',4980,ST+261*.58+84,416),
     // 상자: 건물 앞에 쌓아 같은 그림의 반복을 가린다
-    B('p_crates',5300,1800,230,{flip:1}),B('p_crates',2420,3450,240),B('p_crates',7300,2280,240),B('p_crates',2800,1800,220,{flip:1}),
+    B('p_forge_press',5300,1800,440,{bakedShadow:true}),B('p_crates',2420,3450,240),B('p_crates',7300,2280,240),B('p_crates',2800,1800,220,{flip:1}),
     B('p_crates',640,1830,200),B('p_crates',5080,1790,210),B('p_crates',3010,3520,230,{flip:1}),
     // 가로등: 전차 길 양쪽, 가운데 남북 길, 기록관 골목
     L(700,1820),L(2400,1830),L(3700,1840),L(5150,1830),L(6450,1820),

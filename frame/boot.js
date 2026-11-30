@@ -14,6 +14,8 @@ const FILES=['save','economy','bestiary','ultimate','combat-sound','place','win'
 FILES.splice(FILES.indexOf('bestiary')+1,0,'figures');
 FILES.splice(FILES.indexOf('room'),0,'maps/room-scene');
 FILES.splice(FILES.indexOf('map'),0,'maps/field-survey');
+FILES.splice(FILES.indexOf('minimap')+1,0,'act','rift','zoom');
+FILES.splice(FILES.indexOf('map')+1,0,'maps/world-layout','worldmap');
 FILES.splice(FILES.indexOf('maps/regions')+1,0,'maps/anarchy-foundry-survey','maps/witness-cloister');
 FILES.splice(FILES.indexOf('maps/regions')+1,0,'maps/galleries','maps/intake-survey','maps/walkway-nav','maps/research-decks','maps/receiving-hall-survey','maps/dispatch-hall','maps/dispatch-service','maps/merchant-quarter','maps/floodplain-outfall','maps/floodplain-survey','maps/terrain','data/exploration','maps/mine-guide','maps/tram-letter','maps/exploration');
 FILES.push('maps/hazards','maps/civic-rail','maps/elevated-transit','maps/avon-last-service','maps/relay-circuit','maps/phase-bridge','world-view');

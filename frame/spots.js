@@ -95,7 +95,7 @@ body:not(.surv) #pfui,#rmenu.on~#pfui{display:none}
   function uiBoxes(){
     if(occupied) return;
     occupied=[];
-    const controls='#shud .me,#shud .kc,#shud .pz,#shud .sk,#shud .dsh,#shud .ul button,#shud .bb.on,#shud .dmsg,#pfui .pf-ico,#pfminimap,#pfquest.on,#pfbark.on,#pfplace.on';
+    const controls='#shud .me,#shud .kc,#shud .pz,#shud .sk,#shud .dsh,#shud .ul button,#shud .bb.on,#shud .dmsg,#pfui .pf-ico,#pfact.on,#pfminimap,#pfquest.on,#pfbark.on,#pfplace.on';
     for(const e of document.querySelectorAll(controls)){
       // CSSOM supplies a live resolved style. It continues to reflect class,
       // media-query and opacity transitions until the control is removed.
@@ -360,6 +360,8 @@ body:not(.surv) #pfui,#rmenu.on~#pfui{display:none}
   P.clear=function(){ P.set([],null); };
   P.add=function(s){ list=list.filter(o=>o.id!==s.id); list.push(s); };
   P.remove=function(id){ list=list.filter(o=>o.id!==id); if(act&&act.id===id){ act=null; tip.classList.remove('on'); } };
+  // 행동 단추(frame/act.js)가 누른 것: E 키와 같다
+  P.useAct=()=>use(act);
   P.draw=draw; P.GATE_H=GATE_H;
   Object.defineProperty(P,'list',{get:()=>list});
   Object.defineProperty(P,'act',{get:()=>act});

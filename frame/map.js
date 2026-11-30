@@ -40,7 +40,7 @@ function picture(im){
   if(im.complete) return im.naturalWidth?im:null;
   if(!watched.has(im)){
     watched.add(im);
-    im.addEventListener('load',()=>{ artRevision++; if(paintTerrain) paintTerrain(); },{once:true});
+    im.addEventListener('load',()=>{ artRevision++; if(paintTerrain) paintTerrain(); map.onArt?.(); },{once:true});
   }
   return null;
 }
@@ -88,16 +88,31 @@ function terrain(a){
     const context=c.getContext('2d');
     if(survey)context.putImageData(new ImageData(survey.pixels,c.width,c.height),0,0);
     else{context.fillStyle='#263633';context.fillRect(0,0,c.width,c.height);}
+    // A field rebuilt on real terrain shows its painted survey under the live relief, roads and water.
+    const art=a.M.regional.design.real&&PF.atlasTerrain?.painted(a.M.regional.no+'-field');
+    if(art){
+      const relief=document.createElement('canvas');relief.width=c.width;relief.height=c.height;relief.getContext('2d').drawImage(c,0,0);
+      context.drawImage(art,0,0,c.width,c.height);context.globalAlpha=.5;context.globalCompositeOperation='overlay';
+      context.drawImage(relief,0,0);context.globalAlpha=1;context.globalCompositeOperation='source-over';
+    }
     if(survey&&a.M.arena?.design){
       context.setTransform(c.width/w,0,0,c.height/h,-B.l*c.width/w,-B.t*c.height/h);
       PF.regionScenery.boundary(context,a.M.arena,fsY);context.strokeStyle='#c0a28e';context.lineWidth=.8*w/c.width;context.stroke();
     }
     a.texture=c;a.version=version;return c;
   }
-  const canvas=document.createElement('canvas'), scale=1200/Math.max(w,h);
+  // 구역 지도를 확대해도 흐려지지 않게 긴 변 2400px로 그린다
+  const canvas=document.createElement('canvas'), scale=2400/Math.max(w,h);
   canvas.width=Math.ceil(w*scale); canvas.height=Math.ceil(h*scale);
   const g=canvas.getContext('2d');
   g.setTransform(scale,0,0,scale,-B.l*scale,-B.t*scale);
+  paintPlan(g,a,scale);
+  a.texture=canvas; a.version=version; return canvas;
+}
+// 장소 한 판의 평면도(바닥 사진·길·광장·건물·사냥터 지형·왕의 방)를 g에 그린다. g는 장소 좌표 → 그림 좌표로 이미 옮겨져 있고, scale은 장소 1단위의 그림 픽셀.
+// 구역 지도·미니맵의 지형 그림과 이어진 전체 지도(frame/worldmap.js)가 같이 쓴다. 지금 사냥터가 아니면(전체 지도의 다른 사냥터) 쉼터는 지도 자료의 것
+function paintPlan(g,a,scale){
+  const B=a.B, w=B.r-B.l, h=B.b-B.t, live=a.M&&a.M===PF.field.M;
   const color=tone(a.zone);
   if(a.field&&a.M?.terrainVisible&&a.M.terrain?.galleries){
     const design=a.M.regional.design,royal=design.galleries.style==='royal';
@@ -105,7 +120,7 @@ function terrain(a){
     abyss.addColorStop(0,royal?'#242032':'#231c1e');abyss.addColorStop(1,royal?'#101725':'#412b27');
     g.fillStyle=abyss;g.fillRect(B.l,B.t,w,h);
     PF.galleries.drawPlan(g,a.M.terrain,design,scale);
-    a.texture=canvas;a.version=version;return canvas;
+    return;
   }
   const ground=g.createLinearGradient(B.l,B.b,B.r,B.t);
   ground.addColorStop(0,a.room?'#213b39':'#263634'); ground.addColorStop(1,a.room?'#152d33':'#332c32');
@@ -157,10 +172,10 @@ function terrain(a){
         g.fillRect(p.x-p.rx,p.y-p.ry,p.rx*2,p.ry*2);
       }
       for(const r of m.roads) street(r,r[4]*(r[1]===r[3]?fsY:1));
-      const lane=PF.road.approach();
+      const lane=live?PF.road.approach():[];
       for(let i=1;i<lane.length;i++) street([lane[i-1].x,lane[i-1].y,lane[i].x,lane[i].y],270);
       for(const p of m.plazas) if(p.k==='start'||p.k==='node') oval(p.x,p.y,p.r,p.r*fsY,'#416366');
-      for(const z of PF.continent?.rests()||[]) oval(z.x,z.y,z.r,z.r,'#295e4d','#76c5a5');
+      for(const z of (live?PF.continent?.rests():m.regional?.shelters)||[]) oval(z.x,z.y,z.r,z.r,'#295e4d','#76c5a5');
     }
     if(m.arena.design){
       PF.regionScenery.boundary(g,m.arena,fsY);
@@ -168,14 +183,13 @@ function terrain(a){
     }else oval(m.arena.x,m.arena.y,m.arena.r,m.arena.r*fsY,'#302f39','#a18887');
     if(a.field){
       for(const p of m.props) if(p.k.big) building(picture(p.im),p,p.h*.66,.7);
-      for(const s of PF.continent?.rests()||[]){
+      for(const s of (live?PF.continent?.rests():m.regional?.shelters)||[]){
         const key=s.kind==='middle'?'camp_tent':'p_tramstop';
         building(PF.art.img(key),{x:s.x-230,y:s.y-60},370,1);
       }
     }
   }
   if(a.place!=='endless'){ g.strokeStyle='#5b7e80'; g.lineWidth=4/scale; g.strokeRect(B.l,B.t,w,h); }
-  a.texture=canvas; a.version=version; return canvas;
 }
 function points(a){
   const list=[], add=(kind,x,y,label,more={})=>list.push({kind,x,y,label,...more});
@@ -212,7 +226,7 @@ function heading(){
   }
   face=pl.f; lastX=pl.x; lastY=pl.gy; return angle;
 }
-Object.assign(map,{area,terrain,terrainVersion,points,section,heading});
+Object.assign(map,{area,terrain,terrainVersion,points,section,heading,paintPlan,picture,fit,toMap,tone});
 
 let panel=null, board=null, info=null, tab='zone', selection=null, layoutWatch=null, paintTerrain=null;
 let boardWidth=0,boardHeight=0;
@@ -253,10 +267,23 @@ function canvasFor(w,h){
 function row(label,value){
   const r=el('div','pf-map-row'); r.append(el('span','',label),el('b','',value)); info.appendChild(r); return r;
 }
+// 구역 지도 확대: k(전체가 들어오는 배율의 몇 배), 가운데 월드 좌표. 지도를 열 때마다 전체 보기로 시작한다
+const ZOOM_MAX=6;
+let zv=null;
+function zoneFit(a,w,h){
+  const B=a.B, f0=fit(B,w,h,PAD);
+  if(!zv||zv.area!==a) zv={area:a,k:1,cx:(B.l+B.r)/2,cy:(B.t+B.b)/2};
+  zv.k=Math.max(1,Math.min(ZOOM_MAX,zv.k));
+  const s=f0.s*zv.k, hw=(w/2-PAD)/s, hh=(h/2-PAD)/s;
+  // 확대하면 지도 밖이 보이지 않게 가운데를 붙잡는다(전체 보기에서는 지도 가운데)
+  zv.cx=B.r-B.l<=hw*2?(B.l+B.r)/2:Math.max(B.l+hw,Math.min(B.r-hw,zv.cx));
+  zv.cy=B.b-B.t<=hh*2?(B.t+B.b)/2:Math.max(B.t+hh,Math.min(B.b-hh,zv.cy));
+  return {s,ox:w/2-zv.cx*s,oy:h/2-zv.cy*s};
+}
 function zoneBoard(a){
   const w=board.clientWidth, h=board.clientHeight; if(!w||!h) return;
   if(a.place==='endless') a.B={l:pl.x-1800,t:pl.gy-1800,r:pl.x+1800,b:pl.gy+1800};
-  const B=a.B, f=fit(B,w,h,PAD), at=(x,y)=>toMap(f,x,y);
+  const B=a.B, f=zoneFit(a,w,h), at=(x,y)=>toMap(f,x,y);
   const g=canvasFor(w,h), [x0,y0]=at(B.l,B.t);
   paintTerrain=()=>g.drawImage(terrain(a),x0,y0,(B.r-B.l)*f.s,(B.b-B.t)*f.s);
   paintTerrain();
@@ -280,12 +307,53 @@ function zoneBoard(a){
   if(q.has){ pin('target',...at(q.x,q.y),q.label); occupy(...at(q.x,q.y),11); }
   const side=PF.side?.target();
   if(side){ pin('side',...at(side.x,side.y),side.label); occupy(...at(side.x,side.y),10); }
-  pin('player',...at(pl.x,pl.gy),'현재 위치',heading());
-  occupy(...at(pl.x,pl.gy),9);
-  for(const p of POI) if(p.kind==='exit'||p.kind==='rest') exitNote(p,...at(p.x,p.y),w,h,occupied);
+  // 내 위치: 고리(퍼지는 빛)와 '나' 표 위에 방향 화살표. 지도 밖이면 가장자리에 방향만 붙인다
+  const [mx,my]=at(pl.x,pl.gy), inside=mx>=0&&mx<=w&&my>=0&&my<=h;
+  const ring=pin('me',Math.max(14,Math.min(w-14,mx)),Math.max(14,Math.min(h-14,my)),'현재 위치');
+  ring.dataset.inside=String(inside); ring.appendChild(el('b','','나'));
+  if(inside) pin('player',mx,my,'현재 위치',heading());
+  occupy(mx,my,16);
+  for(const p of POI){ if(p.kind!=='exit'&&p.kind!=='rest') continue; const [x,y]=at(p.x,p.y); if(x>=0&&x<=w&&y>=0&&y<=h) exitNote(p,x,y,w,h,occupied); }
+  zoomBar(a);
+}
+// 확대 단추(+, −, 내 위치, 전체). 지도 판을 다시 그릴 때마다 판 오른쪽 아래에 새로 붙인다
+function zoomBar(a){
+  const bar=el('div','pf-map-zoom');
+  for(const [txt,label,fn] of [['+','확대',()=>zoomAt(zv.k*1.6)],['−','축소',()=>zoomAt(zv.k/1.6)],
+    ['내 위치','내 위치로',()=>{ zv.k=Math.max(zv.k,2.5); zv.cx=pl.x; zv.cy=pl.gy; rezone(); }],['전체','전체 보기',()=>{ zv.k=1; rezone(); }]]){
+    const b=el('button','',txt); b.type='button'; b.setAttribute('aria-label',label); b.onclick=e=>{ e.stopPropagation(); fn(); }; bar.appendChild(b);
+  }
+  bar.addEventListener('pointerdown',e=>e.stopPropagation());
+  board.appendChild(bar);
+}
+// 판의 (px,py) 자리를 그대로 두고 배율만 바꾼다(가운데가 기본)
+function zoomAt(k,px=board.clientWidth/2,py=board.clientHeight/2){
+  const a=area(); if(!a||!zv) return;
+  const w=board.clientWidth,h=board.clientHeight,f=zoneFit(a,w,h),wx=(px-f.ox)/f.s,wy=(py-f.oy)/f.s;
+  zv.k=Math.max(1,Math.min(ZOOM_MAX,k));
+  const s=fit(a.B,w,h,PAD).s*zv.k; zv.cx=wx-(px-w/2)/s; zv.cy=wy-(py-h/2)/s; rezone();
+}
+let rezoneFrame=0;
+function rezone(){ if(rezoneFrame) return; rezoneFrame=requestAnimationFrame(()=>{ rezoneFrame=0;
+  const a=area(); if(!board||tab!=='zone'||!a) return; paintTerrain=null; board.replaceChildren(); zoneBoard(a); }); }
+// 판 조작: 휠·두 손가락으로 확대, 끌어서 옮기기, 두 번 누르면 확대/전체
+function zoomInput(b){
+  const P=new Map(); let pinch=null;
+  b.addEventListener('wheel',e=>{ if(tab!=='zone'||!zv) return; e.preventDefault(); const r=b.getBoundingClientRect(); zoomAt(zv.k*(e.deltaY<0?1.25:.8),e.clientX-r.left,e.clientY-r.top); },{passive:false});
+  b.addEventListener('pointerdown',e=>{ if(tab!=='zone'||!zv||e.target.closest('button')) return; P.set(e.pointerId,[e.clientX,e.clientY]); try{ b.setPointerCapture(e.pointerId); }catch(_){}
+    if(P.size===2){ const [p,q]=[...P.values()]; pinch={d:Math.hypot(p[0]-q[0],p[1]-q[1]),k:zv.k}; } });
+  b.addEventListener('pointermove',e=>{ const last=P.get(e.pointerId); if(!last||!zv) return; const r=b.getBoundingClientRect();
+    if(P.size>=2&&pinch){ P.set(e.pointerId,[e.clientX,e.clientY]); const [p,q]=[...P.values()], d=Math.hypot(p[0]-q[0],p[1]-q[1]);
+      zoomAt(pinch.k*d/Math.max(1,pinch.d),(p[0]+q[0])/2-r.left,(p[1]+q[1])/2-r.top); return; }
+    const s=fit(area().B,b.clientWidth,b.clientHeight,PAD).s*zv.k; zv.cx-=(e.clientX-last[0])/s; zv.cy-=(e.clientY-last[1])/s; P.set(e.pointerId,[e.clientX,e.clientY]); rezone(); });
+  const up=e=>{ P.delete(e.pointerId); if(P.size<2) pinch=null; };
+  b.addEventListener('pointerup',up); b.addEventListener('pointercancel',up);
+  b.addEventListener('dblclick',e=>{ if(tab!=='zone'||!zv) return; const r=b.getBoundingClientRect(); if(zv.k>1.05){ zv.k=1; rezone(); } else zoomAt(3,e.clientX-r.left,e.clientY-r.top); });
 }
 const legend=[['player','내 위치'],['target','메인 목표'],['side','서브 목표'],['npc','대화 상대'],['node','현장 목표'],['portal','관문'],['exit','출구'],
   ['rest','쉼터'],['chest','찾은 상자'],['log','기록 단말'],['secret','숨은 곳']];
+// Licence notice for the real terrain the maps are built from. It has to stay visible wherever those maps are shown.
+const SOURCE='지형 자료: Contains modified Copernicus Sentinel data · Copernicus DEM GLO-30 © DLR e.V. 2010–2014, © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA · © OpenStreetMap contributors';
 function zoneInfo(a){
   info.appendChild(el('h3','',a.name));
   const d=section(a); if(d) info.appendChild(el('p','pf-map-status',d));
@@ -303,6 +371,7 @@ function zoneInfo(a){
     item.append(icon,document.createTextNode(label)); key.appendChild(item);
   }
   info.appendChild(key); PF.secret.mapLine(info,a.zone);
+  info.appendChild(el('p','pf-map-source',SOURCE));
 }
 function goalId(a){
   const s=story(), id=currentId();
@@ -331,9 +400,21 @@ function worldInfo(){
   const geo=PF.WORLD.anchors.find(p=>p.id===id);
   if(geo){info.append(el('p','pf-map-geography',geo.geo+' · '+geo.en),el('p','pf-map-landform',geo.land));}
   const atlas=el('button','btn pf-atlas-open','대륙 지형도 확대');atlas.type='button';atlas.onclick=atlasViewer;info.appendChild(atlas);
+  info.appendChild(el('p','pf-map-source',SOURCE));
   const visited=zone==='town'||state==='cleared'||!!story().visited?.[id];
   const status={cleared:'제압한 곳',locked:'진입 불가',open:visited?'들른 곳':'갈 수 있는 곳'};
   info.appendChild(el('p','pf-map-status',status[state]+(id===currentId()?' · 현재 위치':'')));
+  // 제압한 구역의 사냥터: 왕을 잡은 뒤에도 다시 갈 수 있다(균열 몬스터가 나온다). 관문이 있는 곳(마을·야영지)에서 바로 간다
+  if(zone!=='town'&&state==='cleared'){
+    const hunt=PF.regionMaps?.read?.(PF.regionMaps.number(zone),'field')?.name||'사냥터';
+    const box=el('div','pf-map-hunt'), go=el('button','btn','사냥터로 이동'); go.type='button';
+    box.append(el('small','','사냥터 · 균열 몬스터 출현'),el('strong','',hunt),go);
+    const here=PF.place.cur==='field'&&G.frame.run?.zone===zone;
+    if(here){ go.disabled=true; go.textContent='지금 있는 사냥터'; }
+    else if(!PF.place.safe){ go.disabled=true; box.appendChild(el('p','pf-map-status','마을·야영지 관문에서 이동할 수 있습니다')); }
+    go.onclick=()=>{ PF.win.close(); PF.road.warp('field:'+id); };
+    info.appendChild(box);
+  }
   const s=story(), total=PF.quest.steps(id).length;
   const progress=state==='cleared'&&s.continent?.[id]!=='return'?total:PF.quest.finished(s,id,s.nodeMilestones?.[id]||0);
   row('메인 퀘스트 완료',progress+' / '+total).dataset.record='main';
@@ -403,44 +484,10 @@ function atlasViewer(){
   }
   atlasDialog.showModal();atlasDialog.reset();
 }
+// 전체 지도: 실제 장소 지도를 길 끝끼리 이은 한 장(frame/worldmap.js). 구역을 누르면 오른쪽 정보 칸이 그 구역으로 바뀐다
 function worldBoard(a){
-  const w=board.clientWidth,h=board.clientHeight;if(!w||!h)return;
-  const L=PF.WORLD.layout(PF.field.COUNT),ratio=2560/2136,gw=Math.min(w-10,(h-10)*ratio),gh=gw/ratio;
-  const offx=(w-gw)/2,offy=(h-gh)/2,at=n=>[offx+n.x*gw,offy+n.y*gh];
-  const img=el('img','pf-world-base');img.src=PF.WORLD.base;img.alt='';img.style.cssText='left:'+offx+'px;top:'+offy+'px;width:'+gw+'px;height:'+gh+'px';board.appendChild(img);
-  const g=canvasFor(w,h),goal=goalId(a),occupied=[];
-  g.lineJoin='round';g.lineCap='round';
-  PF.WORLD.routes.forEach((route,i)=>{
-    const shut=worldState(L.links[i][1])==='locked';
-    g.beginPath();route.forEach((n,j)=>{const [x,y]=at(n);if(j)g.lineTo(x,y);else g.moveTo(x,y);});
-    g.setLineDash([]);g.strokeStyle='#233c39';g.lineWidth=3.7;g.stroke();
-    g.strokeStyle=shut?'#dbcca5':'#ffce77';g.lineWidth=1.65;g.setLineDash(shut?[2,3]:[]);g.stroke();
-  });
-  g.setLineDash([]);
-  for(const n of L.nodes){
-    const id=n.id,state=worldState(id),current=id===currentId(),goalHere=id===goal;
-    const b=el('button','pf-world-node');b.type='button';
-    const z=id==='town'?'town':Number(id.slice(1)),region=district(z);
-    Object.assign(b.dataset,{place:id,state,current,visited:id==='town'||state==='cleared'||!!story().visited?.[id],goal:goalHere});
-    b.style.setProperty('--region',tone(z));b.setAttribute('aria-pressed',String(selection===id));
-    b.setAttribute('aria-label',n.geo+' · '+(current?'현재 위치 · ':'')+(region?prefix(z):id==='town'?'중앙 기지':'남부 관제시설'));
-    const [x,y]=at(n),tw=52,th=23;
-    const dx=Math.sign(n.label[0]),dy=Math.sign(n.label[1]);
-    const opts=[[dx*19,dy*13],[dx*28,dy*23],[-dx*20,dy*14],[0,-21],[0,21],[-27,0],[27,0],[dx*35,-dy*26],[-dx*36,-dy*27]];
-    let tx=x,ty=y;
-    for(const [ox,oy] of opts){
-      tx=Math.min(w-tw/2-1,Math.max(tw/2+1,x+ox));ty=Math.min(h-th/2-1,Math.max(th/2+1,y+oy));
-      if(!occupied.some(([a,b])=>Math.abs(tx-a)<tw+2&&Math.abs(ty-b)<th+1))break;
-    }
-    occupied.push([tx,ty]);g.strokeStyle='#cbd0b9';g.lineWidth=.9;g.beginPath();g.moveTo(x,y);g.lineTo(tx,ty);g.stroke();
-    g.fillStyle=goalHere?'#ffd180':current?'#b4ffdc':'#e3ddc4';g.beginPath();g.arc(x,y,current?3.7:2.5,0,Math.PI*2);g.fill();
-    b.style.left=tx+'px';b.style.top=ty+'px';
-    const dot=el('i','pf-world-dot'),cap=el('b','pf-world-label',region?prefix(z):id==='town'?'기지':'관제');
-    dot.style.backgroundImage='url("assets/menu/'+(region?'v_z'+region.no:id==='town'?'m_base':'m_arcadia')+'.webp")';
-    b.append(dot,cap);b.append(el('span','pf-world-sr',(state==='locked'?'???':n.geo)+(current?' 현재 위치':'')+(goalHere?' 메인 목표':'')));
-    b.onclick=()=>{selection=id;board.querySelectorAll('[data-place]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn===b)));worldInfo();};
-    board.appendChild(b);
-  }
+  PF.worldMap.draw(board,{selection,goal:a?goalId(a):null,select(id){ selection=id; worldInfo(); }});
+  paintTerrain=PF.worldMap.repaint;
 }
 function redraw(){
   if(!panel) return;
@@ -448,10 +495,10 @@ function redraw(){
   boardWidth=board.clientWidth; boardHeight=board.clientHeight;
   board.id=tab==='zone'?'pf-zone-map':'pf-world-map';
   for(const b of panel.querySelectorAll('[data-map-tab]')) b.setAttribute('aria-selected',String(b.dataset.mapTab===tab));
+  if(tab==='world'){ worldBoard(a); worldInfo(); return; }
   if(!a) return;
   board.dataset.land=a.place; panel.style.setProperty('--region',tone(a.zone));
-  if(tab==='zone'){ zoneBoard(a); zoneInfo(a); }
-  else { worldBoard(a); worldInfo(); }
+  zoneBoard(a); zoneInfo(a);
 }
 map.mount=function(menu,initial){
   map.unmount(); tab=initial==='world'?'world':'zone'; selection=currentId();
@@ -464,10 +511,11 @@ map.mount=function(menu,initial){
     b.onclick=()=>{ tab=id; redraw(); }; tabs.appendChild(b);
   }
   const content=el('div','pf-map-body'); board=el('div','pf-map-board'); info=el('aside','pf-map-info');
+  zv=null; zoomInput(board);
   content.append(board,info); panel.append(bar,content); menu.replaceChildren(panel);
   redraw(); layoutWatch=new ResizeObserver(()=>{ if(board&&(boardWidth!==board.clientWidth||boardHeight!==board.clientHeight)) redraw(); }); layoutWatch.observe(board);
 };
-map.unmount=function(){ if(atlasDialog?.open)atlasDialog.close(); layoutWatch?.disconnect(); layoutWatch=null; paintTerrain=null; panel?.remove(); panel=board=info=null; };
+map.unmount=function(){ PF.worldMap?.stop(); if(atlasDialog?.open)atlasDialog.close(); layoutWatch?.disconnect(); layoutWatch=null; paintTerrain=null; panel?.remove(); panel=board=info=null; };
 map.open=function(tab){ return PF.win.open('map',tab); };
 PF.map=map;
 })();

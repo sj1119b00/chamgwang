@@ -69,6 +69,9 @@ body:not(.surv) #pfbark,#rmenu.on~#pfbark{visibility:hidden}
 #pfbark.talk p{font-size:13.5px;line-height:19px;-webkit-line-clamp:5}
 #pfbark.talk b{display:block;margin:0 0 1px;line-height:15px}
 #pfbark.talk b:empty{display:none}
+/* 대화 중: 화면을 누르면 다음 줄로 넘어간다는 표시(오른쪽 아래에서 깜빡이는 삼각형) */
+body.pf-conversation #pfbark.talk::after{content:'';position:absolute;right:5px;bottom:4px;border:5px solid transparent;border-top:6px solid #7FF3FF;border-bottom:0;animation:pfnext 1s ease-in-out infinite}
+@keyframes pfnext{50%{opacity:.25;transform:translateY(2px)}}
 /* 넓은 판이 떠 있는 동안은 화면 가운데의 조이스틱 안내 고리(surv.js #sjoy::after)를 숨긴다: 좁은 화면에서 판 위쪽이 그 고리에 걸친다. 조이스틱은 그대로 쓴다 */
 body.pf-talk #sjoy::after{display:none}
 body:is(.pf-conversation,.pf-talk,.pf-scene) :is(#pfplace,#rtoast){visibility:hidden}
@@ -298,3 +301,7 @@ body.pf-warp #rpause{display:none!important}
   #pfscene .pf-sc-sub{top:65%;bottom:auto;width:calc(100% - 56px)}
   #pfscene .pf-sc-tag{max-width:calc(100% - 150px);line-height:1.5}
 }
+/* 누르는 자리 = 보이는 자리: 단추를 감싼 상자(궁극기 묶음, 구석 아이콘 줄, 미니맵의 네모 틀)는 누르기를 받지 않고 단추·원판만 받는다.
+   감싼 상자가 단추 사이·둘레를 덮으면 그 자리 누르기가 아무 일도 하지 않거나(조이스틱도 안 잡힘) 원 밖 모서리에서 지도가 열렸다 */
+body.surv #shud .ul,body.surv #pfui .pf-ico,body #pfminimap{pointer-events:none}
+body.surv #shud .ul button,body.surv #pfui .pf-ico .btn,#pfminimap [data-mini=title],#pfminimap .pf-mini-disc{pointer-events:auto}

@@ -4,7 +4,7 @@
   'use strict';
   const original = new URL('https://raw.githubusercontent.com/sj1119b00/chamgwang/79771b129641b4909282b3d7732e7ec33a2288ab/assets/campaign/heroes-v4/');
   const updated = new URL('https://raw.githubusercontent.com/sj1119b00/chamgwang/79771b129641b4909282b3d7732e7ec33a2288ab/assets/campaign/heroes-v5/');
-  const assassin = new URL('https://raw.githubusercontent.com/sj1119b00/chamgwang/a6edc12d678800a827f8f9d58420855af1c99bad/assets/campaign/heroes-assassin-onyx/');
+  const assassin = new URL('https://raw.githubusercontent.com/sj1119b00/chamgwang/936b28a4acbd3de334e6fbc7cb302e0d358c9a08/assets/campaign/heroes-assassin-onyx/');
   const approved = new Set(["sword"]);
   function root(id,resource) {
     if(id==='assassin' && resource!=='wardrobe')return assassin;
@@ -21,6 +21,8 @@
   try {const saved=JSON.parse(localStorage.getItem(outfitKey));if(saved&&typeof saved==='object') outfits=saved;}catch{}
   function outfit(id){return Object.hasOwn(files,outfits[id])?outfits[id]:id;}
   let studio = null, pending = null, moduleError = null, retryAfter = 0;
+  const load = window.ENG?.load;
+  let asked = -1e9, painted = true;
 
   function ensure() {
     if (!pending && !studio && performance.now() >= retryAfter) {
@@ -82,12 +84,18 @@
       const c=interaction(g.canvas), viewer=ensure();
       return !!viewer?.portrait(g,id,t,s,c.yaw,c.close)||thumbnail(g,id,s);
     },
+    // true for the heroes that have a 3D model: those are never drawn as the old 2D mannequin
+    has(id) {return Object.hasOwn(files,id);},
     paint(g,id,state,x,y,phase,worldScale,depth,clock,light) {
       if (!files[id]) return false;
-      return !!ensure()?.actor(g,id,state,x,y,phase,worldScale,depth,clock,light);
+      const drawn=!!ensure()?.actor(g,id,state,x,y,phase,worldScale,depth,clock,light);
+      if (load) {asked=load.ticks;painted=drawn;}
+      return drawn;
     },
     status() {return studio?.status()||{error:moduleError,loading:!!pending};},
     release(){studio?.dispose();studio=null;}
   };
+  // The loading curtain stays up until the hero that is being drawn has its model on screen.
+  load?.gate(()=>painted||load.ticks-asked>90?null:moduleError?{fail:'캐릭터를 불러오지 못했습니다.'}:'캐릭터를 불러오는 중');
   addEventListener('pagehide',()=>window.PlayableHuman.release());
 })();

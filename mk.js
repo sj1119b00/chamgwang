@@ -613,14 +613,21 @@ function shadow(g,J,ox,oy,yaw,L){ const sx=-L.dx*.55, sy=.22, q=p=>{ const a=pro
   if(ST.w==='katana'||ST.w==='staff'||ST.w==='bow'||ST.w==='rifle'){ g.lineWidth=3.2; g.beginPath(); p=q(J.sp); r=q(J.st); g.moveTo(p[0],p[1]); g.lineTo(r[0],r[1]); g.stroke(); } g.restore(); }
 // the blade's own light: sampled back along the clip, so the arc is the true path of the edge
 function trail(ox,oy){ const N=22, step=.0034, pts=[]; for(let i=0;i<=N;i++){ const t=M.t-i*step; if(t<0) break; const P=sample(M.clip,t,M.from); if(P.tr<=.02){ pts.push(null); continue; } const J=solve(P); pts.push({b:proj(mix3(J.sb,J.st,.5),ox,oy,M.yaw),m:proj(mix3(J.sb,J.st,.8),ox,oy,M.yaw),t:proj(J.st,ox,oy,M.yaw),a:Math.min(1,P.tr)}); }
+  // On a 3D map the arc is a ribbon in the world (engine/effects.js): buildings and bodies hide it, and it glows with the scene.
+  if(window.ENG?.fx?.strip){ const rows=[]; let live=false;
+    const flush=()=>{ if(rows.length>1&&ENG.fx.strip(rows,'#ff5a66','#ffffff')) live=true; rows.length=0; };
+    for(let i=0;i<pts.length;i++){ const p=pts[i]; if(!p){ flush(); continue; } const k=1-i/N; rows.push([p.b[0],p.b[4],p.b[3],p.t[0],p.t[4],p.t[3],p.a*Math.pow(k,1.4)]); }
+    flush(); if(live) return; }
   fx.save(); fx.globalCompositeOperation='lighter';
   const quad=(p0,p1,q1,q0,c)=>{ fx.fillStyle=c; fx.beginPath(); fx.moveTo(p0[0],p0[1]); fx.lineTo(p1[0],p1[1]); fx.lineTo(q1[0],q1[1]); fx.lineTo(q0[0],q0[1]); fx.closePath(); fx.fill(); };
   for(let i=0;i<pts.length-1;i++){ const p=pts[i], q=pts[i+1]; if(!p||!q) continue; const k=1-i/N, a=p.a*Math.pow(k,1.6); if(a<=.01) continue;
     quad(p.m,p.t,q.t,q.m,`rgba(255,${Math.round(90+165*k*k)},${Math.round(90+165*k*k)},${(a*.45).toFixed(3)})`);
     fx.strokeStyle=`rgba(255,255,255,${a.toFixed(3)})`; fx.lineWidth=2.6*k+.6; fx.lineCap='round'; fx.beginPath(); fx.moveTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.stroke(); }
   fx.restore(); }
+// A hero with a 3D model is never drawn as the 2D mannequin: while the model loads nothing is drawn (the loading curtain is up).
 function liveBody(g,ox,oy,light){
-  return !!window.PlayableHuman?.paint(g,pl.cls,M,ox,oy,st.phase,SC,FSY,RT,light);
+  const human=window.PlayableHuman;
+  return !!human?.paint(g,pl.cls,M,ox,oy,st.phase,SC,FSY,RT,light)||!!human?.has(pl.cls);
 }
 function equipmentLight(ox,oy){
   const socket={mage:'st',pyro:'hr',gunner:'st',fist:'hr'}[pl.cls];
@@ -633,7 +640,9 @@ function equipmentLight(ox,oy){
   fx.fillStyle=light;fx.fillRect(x-radius,y-radius,2*radius,2*radius);fx.restore();
 }
 function draw(g){ if(!M.J||M.cls!==pl.cls)tick(0,0); if(!M.J) return; const [ox,oy]=origin(), J=M.J, main=g===ctx;
-  if(main){ const L=lightOf(ox,oy); shadow(g,J,ox,oy,M.yaw,L);
+  if(main){ const L=lightOf(ox,oy);
+    // on a 3D map the sun casts his real shadow (frame/world/view.mjs); the drawn one is for everything else
+    if(!window.PF?.worldView?.stage?.()?.shadows) shadow(g,J,ox,oy,M.yaw,L);
     // where he was: the dash leaves his shape behind in the blade's colour
     fx.save(); fx.globalCompositeOperation='lighter';
     if(M.slide&&M.slide.t<M.slide.dur+.1){ const k0=Math.min(1,M.slide.t/M.slide.dur); for(let i=1;i<=4;i++){ const u=i/5, x=mixn(ox,M.slide.x,u*(1-k0*.3)), y=mixn(oy,M.slide.y,u*(1-k0*.3)); fx.globalAlpha=.3*(1-u)*(1-Math.max(0,(M.slide.t-M.slide.dur)/.1)); figure(fx,J,x,y,M.yaw,{flat:'#ff3038'}); } }

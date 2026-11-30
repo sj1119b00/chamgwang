@@ -283,7 +283,9 @@ function drawLog(l){ const x=l.x, y=l.y, c=l.read?'#556677':'#EBA74E';
 function drawFloor(){ const Z=M.Z, c=Z.acc;
   if(M.terrain){
     const view={...S.view(),referenceHeight:referenceHeight()};
-    M.terrainVisible=!!window.PF.worldView?.draw(ctx,M,view);
+    // a field with a 3D map never shows the old painted floor: until the map is in, the loading curtain covers an empty frame
+    window.PF.worldView?.draw(ctx,M,view);
+    M.terrainVisible=!!window.PF.worldView;
     if(M.terrainVisible){
       const a=M.arena;
       if(!M.environmentArtReady)onGround(a.x,a.y,()=>window.PF.regionScenery.arena(ctx,fx,M,(M.gate||M.free)&&!M.king,RT,FSY));

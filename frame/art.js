@@ -8,7 +8,7 @@
 // 그림을 못 불러와도 오류를 내지 않는다(콘솔 오류는 브라우저가 실패한 요청에만 낸다)
 (function(){
 'use strict';
-const PF=window.PF, URL0='assets/frame/manifest.json';
+const PF=window.PF, URL0='assets/frame/manifest.json'+new URL(document.currentScript?.src||location.href).search;
 const IM={}, FIT=new Map();
 const A={M:null,ver:0,PAD:.16};
 A.img=k=>{ const im=IM[k]; return im&&im.complete&&im.naturalWidth?im:null; };

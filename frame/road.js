@@ -119,6 +119,8 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
   const Zs=()=>G.hub.ZONES, named=p=>p!=='town'&&zoneOf(p)<Zs().length;
   const name=p=>p==='town'?'마을':(named(p)?Zs()[zoneOf(p)].name:'남부 관제시설')+(p[0]==='v'?' 마을':'');
   const title=p=>named(p)?Zs()[zoneOf(p)].no+'구역 · '+name(p):name(p);
+  // 구역 사냥터의 이름(마을의 사냥터 길 이름표와 같다)
+  const fieldName=p=>PF.regionMaps?.read?.(PF.regionMaps.number(zoneOf(p)),'field')?.name||title(p)+' 사냥터';
   // 받침 없는 끝 글자와 ㄹ 받침은 '로', 그 밖의 받침은 '으로'
   const ro=s=>{ const c=s.charCodeAt(s.length-1)-0xAC00; return s+(c>=0&&c<11172&&c%28&&c%28!==8?'으로':'로'); };
 
@@ -131,7 +133,7 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
     // 앱을 숨기면 제압 기록이 경험치 회수보다 먼저 저장된다. 현재 판의 뒷문은 회수가 끝난 뒤 열린다.
     const pass=exit==='field'?!PF.regionMaps.villageObjective(zoneOf(p)):exit==='next'?(PF.quest?.canDepart?.(zoneOf(p))??story().cleared>zoneOf(p)):open(story(),p,exit)&&(exit!=='out'||!settling()&&!kingUp());
     const dest=p[0]==='v'&&exit==='field'?PF.regionMaps.read(PF.regionMaps.number(zoneOf(p)),'field').name:name(n.place);
-    return {exit,x:c.x,y:c.y,r,to:n.place,label:ro(dest),open:pass,dir:c.dir,ue:c.ue,posts:c.posts,floorHeight:c.floorHeight}; }
+    return {exit,x:c.x,y:c.y,r,to:n.place,label:(p[0]==='v'&&exit==='field'?'사냥터 · ':'')+ro(dest),open:pass,dir:c.dir,ue:c.ue,posts:c.posts,floorHeight:c.floorHeight}; }
   function list(){ const p=here(); if(!p) return [];
     if(p==='town'||p[0]==='v') return (PF.room.cur?.roads||[]).filter(m=>next(p,m.exit,F.COUNT)).map(m=>mouth(p,m.exit,m.r,{x:m.x,y:m.y,dir:m.dir||[1,0],ue:m.r,posts:null}));
     const M=F.M; if(!M) return [];
@@ -297,7 +299,11 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
   const wp=document.createElement('div'); wp.id='pfwarp'; document.body.appendChild(wp);
   R.list=function(){ const h=here(); if(wOn||!h||!PF.place.safe||G.paused||PF.story.busy()||PF.story.cur||PF.win.cur) return false;
     wp.innerHTML='<div class="pf-wp" role="dialog" aria-label="빠른 이동"><div class="pf-wp-hd"><span>관문 · 빠른 이동</span><small>들른 곳</small><button type="button" class="pf-wp-x">닫기</button></div><div class="pf-wp-l">'+
-      portals(story(),F.COUNT).map(p=>{const dest=p.replace(/^z/,'v');return dest===h?`<div class="pf-wp-it here"><b>${title(dest)}</b><small>지금 있는 곳</small></div>`:`<button type="button" class="pf-wp-it" data-warp="${p}"><b>${title(dest)}</b><small>관문 앞</small></button>`;}).join('')+'</div></div>';
+      portals(story(),F.COUNT).map(p=>{const dest=p.replace(/^z/,'v'),item=dest===h?`<div class="pf-wp-it here"><b>${title(dest)}</b><small>지금 있는 곳</small></div>`:`<button type="button" class="pf-wp-it" data-warp="${p}"><b>${title(dest)}</b><small>관문 앞</small></button>`;
+        // 제압한 구역은 그 사냥터 입구(야영지)로도 바로 간다
+        if(p==='town'||!(story().cleared>zoneOf(p))) return item;
+        const hunt=fieldName(p);
+        return item+(p===h?`<div class="pf-wp-it here"><b>${hunt}</b><small>지금 있는 사냥터</small></div>`:`<button type="button" class="pf-wp-it pf-wp-field" data-warp="field:${p}"><b>${hunt}</b><small>사냥터 입구</small></button>`);}).join('')+'</div></div>';
     wFight=PF.place.FIGHT.includes(PF.place.cur); wOn=true; hold0=PF.heat.hold; PF.heat.hold=true;
     if(wFight) A.setPause(true);
     document.body.classList.add('pf-warp'); wp.classList.add('on'); return true; };
@@ -308,7 +314,9 @@ if(typeof window!=='undefined'&&window.RPG&&window.PF){
   const busy0=PF.story.busy; PF.story.busy=()=>busy0()||wOn;
   // 들른 곳의 야영지(마을은 관문 앞)로. 관문이 있는 곳에서만, 지금 있는 곳·들르지 않은 곳은 false.
   // 고른 것은 잃지 않는다: 지금 넘어갈 수 없으면(도착 직후 0.4초, 제압 정산 전 등) 미뤄 두었다가 풀리면 넘어간다(true)
-  R.warp=function(p){ const h=here(),to=p&&p.replace(/^z/,'v'); if(!h||!PF.place.safe||to===h||!portals(story(),F.COUNT).includes(p)) return false;
+  // 'field:z<n>'은 제압한 구역의 사냥터 입구(야영지)로
+  R.warp=function(p){ const hunt=/^field:/.test(p||''); if(hunt) p=p.slice(6);
+    const h=here(),to=p&&(hunt?p:p.replace(/^z/,'v')); if(!h||!PF.place.safe||to===h||!portals(story(),F.COUNT).includes(p)||hunt&&!(story().cleared>zoneOf(p))) return false;
     R.close();
     if(blocked()){ want={exit:null,to,arrive:'camp',run:G.frame.run}; return true; }
     return go(to,'camp'); };

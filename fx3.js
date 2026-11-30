@@ -422,11 +422,13 @@ F.solid=(kind,vi,x,y,z,o={})=>{ if(F.on&&Ps&&!MESH[kind]&&DEEPK[kind]) F.prepDee
   if(o.shadow&&F.ground&&!F.low) F.q.push({geo:'solid',mat:SOLID,org:[x,y,z||0],M,first:r[0],count:r[1],ov:o,L:0,ord:-5,sh:1,kd:kind});
   const q={geo:'solid',mat:SOLID,org:[x,y,z||0],M,first:r[0],count:r[1],ov:o,L:1,ord:o.ord??0,sh:0,kd:kind}; if(MESH[kind].deep) q.dp=MESH[kind].deep; F.q.push(q); return q; };
 
-// a render target; half float when asked for and available
+// a render target; half float when asked for and available. Whether a format can be drawn into is asked of the GPU
+// once per format: checkFramebufferStatus waits for the GPU (30~50ms when a resolution change remakes the targets mid-fight)
+const rtOk={};
 F.mkRT=(w,h,hdr)=>{ const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t); const type=hdr&&HF?HF:gl.UNSIGNED_BYTE; gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,type,null);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   const f=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,f); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
-  let ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  let ok=rtOk[type]??(rtOk[type]=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE); gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   if(!ok&&type!==gl.UNSIGNED_BYTE){ gl.deleteTexture(t); gl.deleteFramebuffer(f); return F.mkRT(w,h,false); }
   return {t,f,w,h,hdr:type!==gl.UNSIGNED_BYTE}; };
 

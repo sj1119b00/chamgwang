@@ -5,7 +5,7 @@
 // World: x/y is the floor plane (y = depth), z is height. The hero's floor position is pl.x / pl.gy (the engine draws him at pl.gy).
 'use strict';
 (()=>{
-const G=RPG, A=G.api, SV=()=>A.SV, SK=A.SK, VER=57;
+const G=RPG, A=G.api, SV=()=>A.SV, SK=A.SK, VER=65;
 const ZL=.42, ZP=.5, DUR=300, BOSS_T=240, CAP=340, SPD=430, BODY=170, FAR=1e5;
 const profiles=GameCharacters.profiles, CLS_ORDER=Object.keys(profiles);
 const NAMES=Object.create(null), CCOL=Object.create(null), DASH_ID=Object.create(null);
@@ -126,7 +126,10 @@ function inCircleS(x,y,r,fn){ for(const e of V.en){ if(e.dead) continue; const d
 function inSector(x,y,a,r,half,fn){ inCircleS(x,y,r,e=>{ const dx=e.x-x, dy=e.y-y, l=Math.hypot(dx,dy); let d=Math.atan2(dy,dx)-a; d=Math.atan2(Math.sin(d),Math.cos(d)); if(l<e.d.r+40||Math.abs(d)<half+e.d.r/Math.max(l,1)) fn(e); }); }
 function inLine(x0,y0,x1,y1,w,fn){ const dx=x1-x0, dy=y1-y0, L2=dx*dx+dy*dy||1; for(const e of V.en){ if(e.dead) continue; const t=clamp(((e.x-x0)*dx+(e.y-y0)*dy)/L2,0,1), px=x0+dx*t, py=y0+dy*t, rr=w+e.d.r; if((e.x-px)**2+(e.y-py)**2<rr*rr&&!outOfReach(e)) fn(e); } }
 function seq(p,fr,o={}){ const [w,s,h]=fr; plSeq([[p+w,o.w??.035],[p+s,o.s??.05,{tr:1,kick:[2.2,-1.8]}],[p+h,o.h??.12],[p+(o.end||'12'),.06]]); anim.seq.basic=!!o.basic; }
-function hitFx(e,c,pw=1){ if(V.fxB<=0||outOfReach(e)) return; V.fxB--; if(window.K3&&window.FX3&&FX3.on){ K3.hit(e.x,e.y,e.h*.45+e.z,c,pw); return; } const x=e.x, y=e.y-e.h*.45-e.z;
+function hitFx(e,c,pw=1){ if(V.fxB<=0||outOfReach(e)) return; V.fxB--;
+  /* the data-defined effect (engine/effects-library.js) adds its sparks on a 3D map */
+  window.ENG?.fx?.play(pw>1.4?'hit-heavy':'hit',{x:e.x,y:e.y,z:e.h*.45+(e.z||0),color:c,scale:.8+.25*pw,dir:Math.atan2((e.y-pl.gy)/FSY,e.x-pl.x)});
+  if(window.K3&&window.FX3&&FX3.on){ K3.hit(e.x,e.y,e.h*.45+e.z,c,pw); return; } const x=e.x, y=e.y-e.h*.45-e.z;
   gl0(x,y,55*pw,c,.16,{a:.7}); for(let i=0;i<1;i++) spark(x,y,rand(0,TAU),rand(300,900)*pw,{c:Math.random()<.5?'#ffffff':c,life:rand(.12,.25),w:2,g:0});
   if(pw>1.1&&Math.random()<.6) vfx('impact',x,y,{sc:.28*pw,rot:rand(0,TAU)}); }
 // crystal fragments that fly up and settle on the floor (deaths, slams)
@@ -165,6 +168,7 @@ function dmg(e,d,o={}){
   if(e.hp<=0&&!e.acceptDamage) die(e);
 }
 function die(e){
+  if(!e.d.node&&!outOfReach(e)) window.ENG?.fx?.play('fall',{x:e.x,y:e.y,z:e.z||0,color:CH().acc,scale:Math.min(2,(e.h||200)/230)});
   e.dead=true; e.hp=0; V.kills++; G.stats.kills++; if(V.dying.length<60){ const fr=G.foeDraw?{d:[1,1,0]}:eFrame(e); if(fr){ const q={fr,e:{x:e.x,y:e.y,groundSupport:e.groundSupport,z:e.z,f:e.f,d:e.d,type:e.type,h:e.h,sv:e.sv,finalStage:e.finalStage,practiceTarget:e.practiceTarget},t:0,life:.35}; if(lock&&V.blast){ const dx=e.x-V.blast.x, dy=e.y-V.blast.y, l=Math.hypot(dx,dy)||1, sp=rand(900,1700)*V.blast.p*(e.d.heavy?.4:1); q.vx=dx/l*sp; q.vy=dy/l*sp*.7; q.vz=rand(500,1100); q.spin=rand(-9,9); q.life=.6; } q.e.skinOwner=window.GameEnemySkin?.retainDeath(e,q.life); V.dying.push(q); } } const y=e.y-e.h*.4;
   for(let i=0;i<(e.d.heavy?8:2);i++){ const a=rand(0,TAU), s=rand(300,800); V.shards.push({x:e.x,y:e.y,z:e.h*.4,vx:Math.cos(a)*s,vy:Math.sin(a)*s*.6,vz:rand(300,900),s:rand(5,e.d.heavy?18:11),rot:rand(0,TAU),vr:rand(-9,9),t:0,life:rand(.7,1.2)}); }
   gl0(e.x,y,e.h*.5,lock?CCOL[pl.cls]:CH().acc,.25,{grow:200,a:gl?.35:.7}); sfx('shatter',e.d.heavy?.8:.35);
@@ -585,7 +589,8 @@ function drawE(e){
   return paintEnemy(e);
 }
 function paintEnemy(e){ const D=e.d, sc=D.sc, x=e.x, y=e.y, fr=G.foeDraw?null:eFrame(e), ac=CH().acc;
-  ctx.fillStyle='rgba(0,0,0,.55)'; ctx.beginPath(); ctx.ellipse(x,y+2,D.r*1.55*(1-Math.min(.5,e.z/600)),D.r*.55,0,0,TAU); ctx.fill();
+  // a 3D body casts the sun's real shadow (engine/foes3d.mjs marks it); the drawn one is for sprites
+  if(!(RT-e.shade3d<.1)){ ctx.fillStyle='rgba(0,0,0,.55)'; ctx.beginPath(); ctx.ellipse(x,y+2,D.r*1.55*(1-Math.min(.5,e.z/600)),D.r*.55,0,0,TAU); ctx.fill(); }
   // the strongest effect light throws his shadow away from it
   if(V.kl){ const L=V.kl, dx=x-L.x, dy=(y-L.y)/FSY, d=Math.hypot(dx,dy)||1, f=Math.max(0,1-d/(L.r*1.5)); if(f>.05&&d>40){ const k=L.s*f, len=D.r*(1.2+3.2*k), ux=dx/d, uy=dy/d*FSY, ul=Math.hypot(ux,uy)||1;
       ctx.fillStyle=`rgba(0,0,0,${Math.min(.5,.55*k)})`; ctx.beginPath(); ctx.ellipse(x+ux/ul*len*.85,y+2+uy/ul*len*.85,len,D.r*.5,Math.atan2(uy,ux),0,TAU); ctx.fill(); } }

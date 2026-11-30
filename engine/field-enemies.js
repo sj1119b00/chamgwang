@@ -81,14 +81,36 @@ const arrivals=bitmap('arrival');
 fetch(root+'scales.json').then(r=>r.json()).then(data=>{scales=data;}).catch(()=>{});
 function sprite(key){if(!sprites.has(key))sprites.set(key,bitmap(key));return sprites.get(key);}
 B.sprite=sprite;
-B.preloadSector=function(no){if(no==null||no===loadedSector)return;
+B.preloadSector=function(no){if(no==null)return;
+  // Asked on every entry: the live 3D stage drops its shaders when a fight ends, and must link them again behind the loading curtain.
+  const keys3d=[...roles,...RPG.sv.encounterFoes(no)].map(id=>identity(no,id)?.key).filter(Boolean);
+  if(budget3d()>0){
+    // every enemy of the district is a 3D body: bring the models in behind the loading curtain
+    const ask=()=>live3d()?.preload(keys3d);
+    if(!ask())import(new URL('engine/foes3d.mjs?v=6',document.baseURI).href).then(m=>{bodies3d=m;ask();}).catch(()=>{});
+  }else if(identity(no,'shard'))window.GameEnemySkin?.warm?.('foes',identity(no,'shard').key);
+  if(no===loadedSector)return;
   // All encounters in this district share these sheets, even with a full horde.
   // Release the decoded sheets from the previous district on crossing the road.
   loadedSector=no;sprites.clear();
   for(const id of [...roles,...RPG.sv.encounterFoes(no)]) sprite(identity(no,id).key);
   if(no===0)sprite('z0_signal');};
+// Live 3D bodies on a 3D map (engine/foes3d.mjs), within the quality table's budget. The sprites below are the fallback.
+let bodies3d=null,asked3d=false;
+const budget3d=()=>window.ENG?.q?.view?.foes||0;
+function live3d(){
+  if(!asked3d&&budget3d()>0){
+    asked3d=true;
+    import(new URL('engine/foes3d.mjs?v=6',document.baseURI).href).then(m=>{bodies3d=m;}).catch(()=>{});
+  }
+  return bodies3d;
+}
+window.ENG?.load?.gate(()=>bodies3d?.pending(window.PF?.worldView?.stage?.())?'적을 불러오는 중':null);
+B.status3d=()=>bodies3d?.status();
 B.draw=function(no,g,e,death){
   const form=identity(no,e.type,e.finalStage);if(!form)return false;
+  const host=budget3d()>0&&window.PF?.worldView?.stage?.();
+  if(host&&live3d()?.draw(host,no,g,e,death,pose,identity))return true;
   if(loadedSector!==no)B.preloadSector(no);
   let img=sprite(form.key),frame,live=null;
   const scale=scales[form.key]||1.25,side=(e.h||e.d.h*e.d.sc)*(e.sv||1)*scale;

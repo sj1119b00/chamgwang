@@ -98,17 +98,24 @@ function fence(g,B,v,doors){
   }
   g.restore();
 }
-function ground(g,key,place,B,view,doors,origin){
+// A place rebuilt on its real crop (map data `real`) has one painted survey of exactly that crop, stretched over its bounds.
+const painted=new Map();
+function paintedSurvey(name){
+  if(!painted.has(name)){const im=new Image();im.decoding='async';im.src=base+'real-'+name+'.webp';painted.set(name,im);}
+  const im=painted.get(name);return im.complete&&im.naturalWidth?im:null;
+}
+function ground(g,key,place,B,view,doors,origin,art){
   const im=texture(key),span=15500,angle=origin.turn||0;
   g.save();photo(g,im,key,span,origin.x,origin.y,angle);
   g.globalAlpha=.40;g.fillRect(view.l,view.t,view.r-view.l,view.b-view.t);g.globalAlpha=1;
+  if(art)g.drawImage(art,B.l,B.t,B.r-B.l,B.b-B.t);
   if(view.l<B.l||view.r>B.r||view.t<B.t||view.b>B.b){
     g.save();g.beginPath();rect(g,view);rect(g,B);g.clip('evenodd');
     g.fillRect(view.l,view.t,view.r-view.l,view.b-view.t);
     g.fillStyle='rgba(49,69,61,.15)';g.fillRect(view.l,view.t,view.r-view.l,view.b-view.t);g.restore();
     // Continue the same image through the fence and blend it into the playable surface.
     const s=72;
-    for(let i=0;i<8;i++){
+    for(let i=0;i<(art?0:8);i++){
       g.globalAlpha=.82*(1-i/8)**1.4;
       const inset=i*s;
       if(view.l<B.l+600)g.fillRect(B.l+inset,B.t,s,B.b-B.t);
@@ -126,7 +133,8 @@ function room(g,room,x0,y0,x1,y1){
   const town=room.id==='town',key=town?'town':String(room.no),place=town?'town':'v'+room.zone;
   const doors=room.roads.map(d=>({...d,dir:d.dir||[1,0]}));if(room.returnGate)doors.push(room.returnGate);
   const f=town?room.roads[0]:room.roads.find(d=>d.exit==='field');
-  ground(g,key,place,{l:0,r:room.w,t:0,b:room.h},{l:x0,r:x1,t:y0,b:y1},doors,{x:f.x-8200,y:f.y-6700});
+  const art=!town&&PF.regionMaps.read(room.no,'village')?.real?paintedSurvey(room.no+'-village'):null;
+  ground(g,key,place,{l:0,r:room.w,t:0,b:room.h},{l:x0,r:x1,t:y0,b:y1},doors,{x:f.x-8200,y:f.y-6700},art);
 }
 function field(g,M,edge){
   const no=M.regional.no,z=7-no,place='z'+z,st=M.regional.sites.O;
@@ -139,13 +147,16 @@ function field(g,M,edge){
     const view=RPG.sv.view();
     edge={l:cam.x-view.hw-420,r:cam.x+view.hw+420,t:cam.y-view.hh-420,b:cam.y+view.hh+420};
   }
-  ground(g,String(no),place,b,edge,doors,{x:entry.x-6700,y:entry.y+8200,turn:-90});
+  const art=M.regional.design.real?paintedSurvey(no+'-field'):null;
+  ground(g,String(no),place,b,edge,doors,{x:entry.x-6700,y:entry.y+8200,turn:-90},art);
 }
-PF.atlasTerrain={room,field,texture,source,ready,tunnel};
+PF.atlasTerrain={room,field,texture,source,ready,tunnel,painted:paintedSurvey};
 source('town');source('7');
 PF.place.on((to,from,params)=>{
   if(to!=='village')return;
   const no=PF.regionMaps.number(params.zone);
   source(no);if(no>0)source(no-1);
+  if(PF.regionMaps.read(no,'village')?.real)paintedSurvey(no+'-village');
+  if(PF.regionMaps.read(no,'field')?.real)paintedSurvey(no+'-field');
 });
 })();
