@@ -516,7 +516,7 @@ const ICO={
 };
 
 // ============================================================ screens
-let scr='title', qSel=null, hSel=null, smTab='bag', booted=false;
+let scr='train', qSel=null, hSel=null, smTab='bag', booted=false;
 const ui=document.createElement('div'); ui.className='ui';
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const ready=S.classReady;
@@ -528,7 +528,7 @@ function goFull(){ if(!A.isTouch()) return; const d=document.documentElement; if
 let toastT=0; function toast(m){ const t=ui.querySelector('.toast'); if(!t) return; t.textContent=m; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),1600); }
 function go(s){ scr=s; A.menuRender(); }
 function topBar(back,title,en){ const sv=SV(), need=A.needExp(sv.lv);
-  return `<div class="top">${back?`<button class="btn back" data-go="town">← 기지<small>BASE</small></button>`:''}
+  return `<div class="top">${back?`<button class="btn back" data-go="hero">후손 선택<small>SELECT DESCENDANT</small></button>`:''}
     ${title?`<div style="display:flex;flex-direction:column;margin-right:4px"><b style="font:700 17px ${KR}">${title}</b><span class="hk">${en}</span></div>`:''}
     <div class="crest panel"><canvas data-hero="${pl.cls}"></canvas><div><b>${NAMES[pl.cls]} <span class="mut" style="font:600 11px ${MONO}">LV ${sv.lv}</span></b><small>${profiles[pl.cls].en}</small><div class="xp"><i style="width:${Math.min(100,sv.exp/need*100)}%"></i></div></div></div>
     <div class="purse"><span class="panel">크레딧<b class="cr">${H.gold.toLocaleString()}</b></span><span class="panel">SP<b style="color:${TL}">${sv.sp}</b></span></div></div>`; }
@@ -619,6 +619,8 @@ function viewGuild(){ const sv=SV(), o=sv.opt||{};
 // ============================================================ the menu itself
 G.menuOverride=el=>{ const sv=SV(); sv.opt=sv.opt||{}; sv.opt.stick=true;
   el.classList.remove('mob'); el.classList.add('hub');
+  // 웹판은 시뮬레이터만 남긴다(2026-12-02): 다른 화면으로 가는 길은 모두 시뮬레이터로 돌린다
+  if(scr!=='train'&&scr!=='hero') scr='train';
   if(bgBox.parentNode!==el||ui.parentNode!==el){ el.innerHTML=''; el.appendChild(bgBox); el.appendChild(ui); }
   if(scr!=='title'&&scr!=='hero'&&scr!=='guild') booted=true;
   const html=scr==='title'?viewTitle():scr==='hero'?viewHero():scr==='quest'?viewQuest():scr==='train'?viewTrain():scr==='smith'?viewSmith():scr==='guild'?viewGuild():viewTown();
